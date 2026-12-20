@@ -1,0 +1,58 @@
+name: Validate UUIDs
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, edited, ready_for_review]
+    branches:
+      - 43a6d315-c4e6-40dc-b577-3f9ebc4fe324
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  validate-uuids:
+    name: Validate UUIDs
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate branch, title, and commit messages
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const pull = context.payload.pull_request;
+            const uuidV4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+            const validUuid = value => value.length === 36 && uuidV4.test(value);
+
+            if (!validUuid(pull.head.ref)) {
+              core.setFailed('The source branch name must be a lowercase UUID v4.');
+              return;
+            }
+            if (pull.title !== pull.head.ref) {
+              core.setFailed('The pull request title must exactly match the source branch name.');
+              return;
+            }
+
+            const commits = await github.paginate(github.rest.pulls.listCommits, {
+              owner,
+              repo,
+              pull_number: pull.number,
+              per_page: 100,
+            });
+
+            // The pull request commits API returns at most 250 commits.
+            // Fail closed instead of silently accepting unvalidated commits.
+            if (commits.length === 0 || commits.length >= 250) {
+              core.setFailed('Cannot validate this pull request: it has no commits or reached the 250-commit API limit.');
+              return;
+            }
+
+            const invalid = commits.filter(({ commit }) => {
+              const message = commit.message.endsWith('\n') ? commit.message.slice(0, -1) : commit.message;
+              return !validUuid(message);
+            });
+            if (invalid.length) {
+              core.setFailed(`Commits without a UUID v4-only message: ${invalid.map(({ sha }) => sha).join(', ')}`);
+              return;
+            }
+            core.info(`Validated the source branch, pull request title, and ${commits.length} commit message(s).`);

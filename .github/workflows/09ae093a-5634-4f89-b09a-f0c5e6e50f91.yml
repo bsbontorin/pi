@@ -1,4 +1,4 @@
-name: native
+name: 09ae093a-5634-4f89-b09a-f0c5e6e50f91
 
 # The flake builds with the model catalog revision pinned in
 # nix/model-catalog.json. This workflow keeps that pin usable independently of
@@ -19,7 +19,7 @@ on:
       - 'v*.*.*'
   pull_request:
     paths:
-      - '.github/workflows/native.yml'
+      - '.github/workflows/09ae093a-5634-4f89-b09a-f0c5e6e50f91.yml'
       - 'flake.lock'
       - 'flake.nix'
       - 'nix/**'
@@ -28,14 +28,7 @@ on:
       - 'packages/coding-agent/install-lock/**'
       - 'packages/ai/scripts/hydrate-model-catalog.ts'
       - 'scripts/update-model-catalog-pin.mjs'
-  workflow_run:
-    workflows:
-      - export
-    types:
-      - completed
-  # Catches packaging drift from changes pushed to main without a pull request.
-  schedule:
-    - cron: '43 5 * * *'
+  workflow_call:
   workflow_dispatch:
 
 permissions: {}
@@ -46,17 +39,20 @@ concurrency:
 
 jobs:
   pin:
-    if: ${{ vars.TARGET != '' && ((github.event_name == 'pull_request' && github.base_ref == vars.TARGET) || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == vars.TARGET) || (github.event_name == 'workflow_dispatch' && github.ref_name == vars.TARGET) || (github.event_name == 'push' && github.ref_type == 'tag')) }}
+    if: ${{ vars.TARGET != '' && ((github.event_name == 'pull_request' && github.base_ref == vars.TARGET) || (github.event_name == 'workflow_dispatch' && github.ref_name == vars.TARGET) || (github.event_name == 'push' && (github.ref_type == 'tag' || github.ref_name == vars.TARGET))) }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
     outputs:
       revision: ${{ steps.pin.outputs.revision }}
       updated: ${{ steps.pin.outputs.updated }}
+      sha: ${{ steps.checkout.outputs.commit }}
     steps:
       - name: Checkout
+        id: checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.sha }}
           persist-credentials: false
 
       - name: Setup Node.js
@@ -85,8 +81,8 @@ jobs:
 
   build:
     needs: pin
-    # After a catalog publication, only build when the pin changed.
-    if: ${{ github.event_name != 'workflow_run' || needs.pin.outputs.updated == 'true' }}
+    # After a TARGET push, only build when the catalog pin changed.
+    if: ${{ github.event_name != 'push' || github.ref_type == 'tag' || needs.pin.outputs.updated == 'true' }}
     strategy:
       fail-fast: false
       matrix:
@@ -104,6 +100,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ needs.pin.outputs.sha }}
           persist-credentials: false
 
       - name: Use the resolved model catalog pin

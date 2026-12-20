@@ -15,7 +15,7 @@
 # grants the build job `contents: read` and `actions: read` at least: a called workflow can't have more than its caller
 # gave.
 
-name: laptop
+name: dda64b7a-d315-4289-8c9d-7f21180a8a3c
 
 on:
   workflow_call:

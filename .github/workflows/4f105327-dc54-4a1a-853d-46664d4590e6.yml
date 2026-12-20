@@ -1,4 +1,4 @@
-name: system
+name: 4f105327-dc54-4a1a-853d-46664d4590e6
 
 # Execution environments on every OS: Durable's NodeExecutionEnv and pi-env's daemon and RemoteExecutionEnv, which
 # must give the same results. The main CI runs on Linux only. The release builds of the daemon are tested as shipped,
@@ -6,9 +6,9 @@ name: system
 on:
   push:
     branches: ['**']
-    paths: ["packages/durable/src/env/**", "packages/durable/src/tools/**", "packages/durable/test/env-*", "packages/env/**", ".github/workflows/system.yml", ".github/workflows/daemon.yml"]
+    paths: ["packages/durable/src/env/**", "packages/durable/src/tools/**", "packages/durable/test/env-*", "packages/env/**", ".github/workflows/4f105327-dc54-4a1a-853d-46664d4590e6.yml", ".github/workflows/9aaa39a3-8420-411c-8e71-ea0252033bd7.yml"]
   pull_request:
-    paths: ["packages/durable/src/env/**", "packages/durable/src/tools/**", "packages/durable/test/env-*", "packages/env/**", ".github/workflows/system.yml", ".github/workflows/daemon.yml"]
+    paths: ["packages/durable/src/env/**", "packages/durable/src/tools/**", "packages/durable/test/env-*", "packages/env/**", ".github/workflows/4f105327-dc54-4a1a-853d-46664d4590e6.yml", ".github/workflows/9aaa39a3-8420-411c-8e71-ea0252033bd7.yml"]
   workflow_dispatch:
 
 concurrency:
@@ -18,7 +18,7 @@ concurrency:
 jobs:
   daemons:
     if: ${{ vars.TARGET != '' && ((github.event_name == 'pull_request' && github.base_ref == vars.TARGET) || (github.event_name != 'pull_request' && github.ref_name == vars.TARGET)) }}
-    uses: ./.github/workflows/daemon.yml
+    uses: ./.github/workflows/9aaa39a3-8420-411c-8e71-ea0252033bd7.yml
     permissions:
       contents: read
 

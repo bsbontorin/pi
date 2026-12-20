@@ -21,7 +21,7 @@
 #                  without a team, dmg.sh's size limit. The zip is downloaded as it is (`skip-decompress`) and checked
 #                  by its sha256, then every entry, before it is unpacked.
 
-name: applet
+name: 8617064f-6db8-4c38-baf1-341470773974
 
 on:
   # Paused (owner, 2026-12-10, ERNDL-1089): no automatic runs until the Mac app's CI is fully working and robust. Only a
@@ -141,7 +141,7 @@ jobs:
 
   daemons:
     if: ${{ vars.TARGET != '' && github.ref_name == vars.TARGET }}
-    uses: ./.github/workflows/daemon.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/9aaa39a3-8420-411c-8e71-ea0252033bd7.yml # zizmor: ignore[self-repository]
     with:
       ref: ${{ github.sha }}
       stamp: true
@@ -150,7 +150,7 @@ jobs:
 
   pi-roam-build:
     needs: daemons
-    uses: ./.github/workflows/bundle.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/660404fd-a33f-44be-918f-a32a069df4d4.yml # zizmor: ignore[self-repository]
     with:
       sha: ${{ github.sha }}
       retention-days: 7
@@ -159,7 +159,7 @@ jobs:
 
   build:
     needs: pi-roam-build
-    uses: ./.github/workflows/laptop.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/dda64b7a-d315-4289-8c9d-7f21180a8a3c.yml # zizmor: ignore[self-repository]
     with:
       sha: ${{ github.sha }}
       pi-roam-build: ${{ needs.pi-roam-build.outputs.artifact }}

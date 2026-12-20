@@ -39,7 +39,7 @@ since="$(date -u -d '91 days ago' +%Y-%m-%dT%H:%M:%SZ)"
 # `<created_at> <id>` of each eligible run of the event $1. ISO times sort as text.
 runs_of() {
 	local query="branch=$target_query&status=success&event=$1&created=$since..$before&per_page=100"
-	gh api --paginate "repos/$repository/actions/workflows/deploy.yml/runs?$query" \
+	gh api --paginate "repos/$repository/actions/workflows/e49ca485-dfbf-47fa-9a5f-6befc83c7a60.yml/runs?$query" \
 		--jq ".workflow_runs[] | select(.event == \"$1\" and .head_branch == $target_json and .conclusion == \"success\"
 			and .created_at < \"$before\") | \"\(.created_at) \(.id)\""
 }

@@ -21,7 +21,7 @@
 # Between jobs the files travel as artifacts uploaded and downloaded as they are (`archive: false`,
 # `skip-decompress`), each checked by the SHA-256 its job printed before anything of it is used.
 
-name: screen
+name: bd1abe49-d05e-4655-ae25-c2f6bf6adc06
 
 on:
   # Pull requests stay on (owner, 2026-12-11): a pull request's run is the dry run of the release's steps. Pushes are
@@ -29,7 +29,7 @@ on:
   # of this workflow on it. To re-enable, restore the trigger.
   pull_request:
     paths:
-      ["apps/p4-windows/**", "apps/p4/plugins/host-bridge/spec/fixture/**", ".github/workflows/screen.yml", ".github/workflows/window.yml", ".github/workflows/tester.yml", ".github/workflows/deploy.yml"]
+      ["apps/p4-windows/**", "apps/p4/plugins/host-bridge/spec/fixture/**", ".github/workflows/bd1abe49-d05e-4655-ae25-c2f6bf6adc06.yml", ".github/workflows/aa60662c-7469-4ed5-8676-e1b3ee8767ee.yml", ".github/workflows/3dd5efc8-0f49-40b0-84e1-143c684060c9.yml", ".github/workflows/e49ca485-dfbf-47fa-9a5f-6befc83c7a60.yml"]
   # push:
   #   branches: [main]
   #   paths:
@@ -170,7 +170,7 @@ jobs:
 
   build:
     if: ${{ vars.TARGET != '' && ((github.event_name == 'pull_request' && github.base_ref == vars.TARGET) || (github.event_name != 'pull_request' && github.ref_name == vars.TARGET)) }}
-    uses: ./.github/workflows/window.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/aa60662c-7469-4ed5-8676-e1b3ee8767ee.yml # zizmor: ignore[self-repository]
     with:
       sha: ${{ github.sha }}
       retention-days: 7
@@ -257,7 +257,7 @@ jobs:
 
   verify:
     needs: [version, sign]
-    uses: ./.github/workflows/tester.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/3dd5efc8-0f49-40b0-84e1-143c684060c9.yml # zizmor: ignore[self-repository]
     with:
       sha: ${{ github.sha }}
       version: ${{ needs.version.outputs.version }}

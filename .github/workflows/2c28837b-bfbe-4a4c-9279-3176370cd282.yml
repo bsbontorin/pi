@@ -1,4 +1,4 @@
-name: binary
+name: 2c28837b-bfbe-4a4c-9279-3176370cd282
 
 on:
   push:
@@ -320,7 +320,7 @@ jobs:
   # Built once for the whole run, from the release's commit: pi-roam-release takes the same artifacts (`daemons-built`).
   env-daemons:
     needs: pi-roam-commit
-    uses: ./.github/workflows/daemon.yml
+    uses: ./.github/workflows/9aaa39a3-8420-411c-8e71-ea0252033bd7.yml
     permissions:
       contents: read
     with:
@@ -429,7 +429,7 @@ jobs:
 
   pi-roam-release:
     needs: [pi-roam-commit, env-daemons]
-    uses: ./.github/workflows/launch.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/92e131c7-2591-441f-ba08-d965e8a7894e.yml # zizmor: ignore[self-repository]
     with:
       sha: ${{ needs.pi-roam-commit.outputs.sha }}
       keep-tarball: true

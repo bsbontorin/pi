@@ -54,8 +54,8 @@ runs_of() {
 			and .created_at < \"$before\") | \"\(.created_at) \(.id)\""
 }
 # One assignment each, so set -e sees a failed query: a baseline is never picked from some of the runs alone.
-schedule="$(runs_of signer.yml schedule)"
-dispatch="$(runs_of signer.yml workflow_dispatch)"
+schedule="$(runs_of 0d57d992-1276-4bf6-b100-b6f35f9b5914.yml schedule)"
+dispatch="$(runs_of 0d57d992-1276-4bf6-b100-b6f35f9b5914.yml workflow_dispatch)"
 runs="$(printf '%s\n%s\n' "$schedule" "$dispatch" | LC_ALL=C sort -r)"
 
 while read -r _ run; do

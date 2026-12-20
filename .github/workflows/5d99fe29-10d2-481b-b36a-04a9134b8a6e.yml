@@ -1,4 +1,4 @@
-name: access
+name: 5d99fe29-10d2-481b-b36a-04a9134b8a6e
 
 on:
   issue_comment:
@@ -6,7 +6,10 @@ on:
 
 jobs:
   approve:
+    if: ${{ vars.TARGET != '' }}
     runs-on: ubuntu-latest
+    env:
+      TARGET: ${{ vars.TARGET }}
     permissions:
       contents: write
       issues: write
@@ -15,7 +18,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.repository.default_branch }}
+          ref: ${{ vars.TARGET }}
 
       - name: Update contributor approval
         id: update
@@ -173,14 +176,11 @@ jobs:
             fs.writeFileSync(APPROVED_FILE, stringifyApprovedUsers(entries));
             core.setOutput('status', 'changed');
 
-      - name: Commit and push
+      - name: Preserve protected branch rules
         if: steps.update.outputs.status == 'changed'
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add .github/APPROVED_CONTRIBUTORS
-          git diff --staged --quiet || git commit -m "chore: approve contributors from issue #${{ github.event.issue.number }}"
-          git push
+          echo '::error::Updating contributor approvals requires a signed UUID commit through a pull request; direct pushes are disabled.'
+          exit 1
 
       - name: Comment on issue
         if: steps.update.outputs.status == 'changed' || steps.update.outputs.status == 'already'
@@ -194,7 +194,7 @@ jobs:
             const capability = process.env.CAPABILITY;
             const changedTargets = JSON.parse(process.env.CHANGED_TARGETS || '[]');
             const alreadyTargets = JSON.parse(process.env.ALREADY_TARGETS || '[]');
-            const defaultBranch = context.payload.repository.default_branch;
+            const defaultBranch = process.env.TARGET;
             const formatTargets = (targets) => targets.map((target) => `@${target}`).join(', ');
             const bodyLines = [];
 

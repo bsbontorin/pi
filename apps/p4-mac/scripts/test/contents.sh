@@ -356,8 +356,8 @@ stand_in_gh() {
 			shift
 		done
 		case "\$url" in
-			*/workflows/signer.yml/runs\?*event=schedule*) file=runs-schedule ;;
-			*/workflows/signer.yml/runs\?*event=workflow_dispatch*) file=runs-workflow_dispatch ;;
+			*/workflows/0d57d992-1276-4bf6-b100-b6f35f9b5914.yml/runs\?*event=schedule*) file=runs-schedule ;;
+			*/workflows/0d57d992-1276-4bf6-b100-b6f35f9b5914.yml/runs\?*event=workflow_dispatch*) file=runs-workflow_dispatch ;;
 			*/workflows/p4-mac-release.yml/runs\?*event=schedule*) file=runs-former-schedule ;;
 			*/workflows/p4-mac-release.yml/runs\?*event=workflow_dispatch*) file=runs-former-workflow_dispatch ;;
 			*/actions/runs/*/artifacts*) id="\${url#*/actions/runs/}"; file="artifacts-\${id%%/*}" ;;

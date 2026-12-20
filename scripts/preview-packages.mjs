@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 // Preview builds of pi's packages on pkg.earendil.com, served by the earendil-works/pkg worker.
-// Used by .github/workflows/ci.yml (pack) and .github/workflows/preview-packages.yml (publish, delete-ref).
+// Used by the CI and reusable preview workflows in .github/workflows.
 //
 //   pack        Point internal dependencies at this commit's builds, then `npm pack` every public package.
 //               Runs in the regular CI job after the build.
 //   publish     Upload the packed tarballs and move refs (main, pr-1234), or release a tag (v1.2.3) and move `latest`.
-//               Runs in the trusted workflow_run job and authenticates with the job's GitHub OIDC token
+//               Runs after trusted push CI and authenticates with the job's GitHub OIDC token
 //               (`permissions: id-token: write`). A release keeps the packages for good under the tag.
 //   delete-ref  Remove a ref, e.g. pr-1234 when the PR's branch is deleted.
 
@@ -191,7 +191,7 @@ async function publish(argv) {
 	const { tag, refs } = target;
 
 	// The artifact comes from an untrusted PR build: only read tarballs from it. The SHA, run, event, and refs
-	// come from the trusted workflow_run event; the worker authorizes package names against its config.
+	// come from the trusted CI context; the worker authorizes package names against its config.
 	const manifest = JSON.parse(await readFile(join(dir, "manifest.json"), "utf8"));
 	if (manifest.sha !== sha) throw new Error(`Artifact was packed for ${manifest.sha}, expected ${sha}`);
 	if (!Array.isArray(manifest.packages) || manifest.packages.length === 0) throw new Error("Artifact has no packages");

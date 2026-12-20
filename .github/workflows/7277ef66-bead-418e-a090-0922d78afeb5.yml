@@ -45,7 +45,7 @@
 # /ir extension command (.pi/extensions/import-repro.ts):
 #   pi "/ir <gist-id | gist-url | pi.dev/session URL>"
 
-name: assess
+name: 7277ef66-bead-418e-a090-0922d78afeb5
 
 on:
   issues:
@@ -253,7 +253,7 @@ jobs:
 
   analyze:
     needs: authorize
-    if: needs.authorize.outputs.should_run == 'true'
+    if: ${{ vars.TARGET != '' && needs.authorize.outputs.should_run == 'true' }}
     runs-on: ${{ fromJSON(needs.authorize.outputs.runs_on) }}
     environment: pi-analyze
     timeout-minutes: 45
@@ -275,6 +275,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ vars.TARGET }}
           path: ${{ steps.workdir.outputs.name }}
 
       - name: Setup Node.js

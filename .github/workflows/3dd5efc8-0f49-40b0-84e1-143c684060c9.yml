@@ -16,7 +16,7 @@
 # caller gave. No triggers of its own; no concurrency group: a caller's signed run must never be cancelled or queued
 # behind another run's check.
 
-name: tester
+name: 3dd5efc8-0f49-40b0-84e1-143c684060c9
 
 on:
   workflow_call:

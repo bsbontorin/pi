@@ -1,14 +1,14 @@
-name: Publish Model Catalog
+name: export
 
 on:
   workflow_run:
     workflows:
-      - CI
+      - verify
     types:
       - completed
   pull_request:
     paths:
-      - '.github/workflows/publish-model-catalog.yml'
+      - '.github/workflows/export.yml'
       - '.gitignore'
       - 'package.json'
       - 'packages/ai/**'
@@ -26,7 +26,7 @@ on:
       source_ref:
         description: 'Commit, branch, or tag to generate from'
         required: false
-        default: 'main'
+        default: ''
         type: string
       publish:
         description: 'Upload the generated catalog to production R2'
@@ -39,7 +39,7 @@ permissions:
 
 jobs:
   generate:
-    if: ${{ github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main') }}
+    if: ${{ vars.TARGET != '' && ((github.event_name == 'pull_request' && github.base_ref == vars.TARGET) || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == vars.TARGET) || (github.event_name == 'workflow_dispatch' && github.ref_name == vars.TARGET)) }}
     runs-on: ubuntu-latest
     env:
       SOURCE_REF: ${{ github.event.workflow_run.head_sha || inputs.source_ref || github.sha }}

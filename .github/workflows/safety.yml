@@ -1,4 +1,4 @@
-name: npm audit
+name: safety
 
 on:
   schedule:
@@ -10,6 +10,7 @@ permissions:
 
 jobs:
   audit:
+    if: ${{ vars.TARGET != '' && github.ref_name == vars.TARGET }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout

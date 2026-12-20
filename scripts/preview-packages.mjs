@@ -108,24 +108,26 @@ function github(path) {
  * release tag must point at it.
  */
 async function pushTarget({ branch, sha, conclusion }) {
-	if (branch === "main") {
-		await assertOnMain(sha);
-		return { refs: ["main"] };
+	const target = process.env.TARGET;
+	if (!target) throw new Error("Repository variable TARGET is required");
+	if (branch === target) {
+		await assertOnTarget(sha, target);
+		return { refs: [target] };
 	}
 	if (!RELEASE_TAG.test(branch)) return undefined;
 	// CI packs before its tests run; a release is kept for good.
 	if (conclusion !== "success") throw new Error(`CI for ${branch} did not pass; not releasing it`);
-	await assertOnMain(sha);
-	const target = await tagCommit(branch);
-	if (target !== sha) throw new Error(`${branch} points at ${target}, not ${sha}`);
+	await assertOnTarget(sha, target);
+	const tagTarget = await tagCommit(branch);
+	if (tagTarget !== sha) throw new Error(`${branch} points at ${tagTarget}, not ${sha}`);
 	return { tag: branch, refs: branch.includes("-") ? [] : ["latest"] };
 }
 
-// main is resolved as the branch: in compare, a tag named `main` would win over a bare `main`.
-async function assertOnMain(sha) {
-	const main = await github("git/ref/heads/main");
-	const { status } = await github(`compare/${main.object.sha}...${sha}`);
-	if (status !== "behind" && status !== "identical") throw new Error(`${sha} is not on main (${status})`);
+// Resolve the target branch explicitly so a tag with the same name cannot override it.
+async function assertOnTarget(sha, target) {
+	const ref = await github(`git/ref/heads/${target.split("/").map(encodeURIComponent).join("/")}`);
+	const { status } = await github(`compare/${ref.object.sha}...${sha}`);
+	if (status !== "behind" && status !== "identical") throw new Error(`${sha} is not on TARGET (${status})`);
 }
 
 // Annotated tags point at a tag object, which can point at another tag.
@@ -144,7 +146,7 @@ function renderSummary({ baseUrl, sha, release, refs, names }) {
 	}
 	if (refs.length > 0) {
 		lines.push(`Latest build of \`${refs[0]}\` (moves with newer builds):`, "", "```sh");
-		for (const name of names) lines.push(`npm i ${baseUrl}/${name}@${refs[0]}`);
+		for (const name of names) lines.push(`npm i ${baseUrl}/${name}@${encodeURIComponent(refs[0])}`);
 		lines.push("```", "");
 	}
 	lines.push("<details><summary>Pinned to this commit</summary>", "", "```sh");
@@ -183,7 +185,7 @@ async function publish(argv) {
 	// Push runs are checked before anything is uploaded; pull request runs move the refs the workflow passes.
 	const target = event === "push" ? await pushTarget(values) : { refs: values.ref };
 	if (!target) {
-		console.error(`::notice::${values.branch} is neither main nor a release tag; nothing to publish`);
+		console.error(`::notice::${values.branch} is neither TARGET nor a release tag; nothing to publish`);
 		return;
 	}
 	const { tag, refs } = target;

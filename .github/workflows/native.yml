@@ -1,4 +1,4 @@
-name: Nix
+name: native
 
 # The flake builds with the model catalog revision pinned in
 # nix/model-catalog.json. This workflow keeps that pin usable independently of
@@ -18,9 +18,8 @@ on:
     tags:
       - 'v*.*.*'
   pull_request:
-    branches: [main]
     paths:
-      - '.github/workflows/nix.yml'
+      - '.github/workflows/native.yml'
       - 'flake.lock'
       - 'flake.nix'
       - 'nix/**'
@@ -31,7 +30,7 @@ on:
       - 'scripts/update-model-catalog-pin.mjs'
   workflow_run:
     workflows:
-      - Publish Model Catalog
+      - export
     types:
       - completed
   # Catches packaging drift from changes pushed to main without a pull request.
@@ -47,7 +46,7 @@ concurrency:
 
 jobs:
   pin:
-    if: ${{ github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main') }}
+    if: ${{ vars.TARGET != '' && ((github.event_name == 'pull_request' && github.base_ref == vars.TARGET) || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == vars.TARGET) || (github.event_name == 'workflow_dispatch' && github.ref_name == vars.TARGET) || (github.event_name == 'push' && github.ref_type == 'tag')) }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -150,40 +149,3 @@ jobs:
       # never moves back to an older release.
       - name: Fast-forward stable to the release
         run: git push origin "${GITHUB_SHA}:refs/heads/stable"
-
-  commit-pin:
-    needs:
-      - pin
-      - build
-    if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.pin.outputs.updated == 'true' }}
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: main
-
-      - name: Commit and push the model catalog pin
-        env:
-          REVISION: ${{ needs.pin.outputs.revision }}
-        run: |
-          set -euo pipefail
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          printf '{\n  "revision": "%s"\n}\n' "${REVISION}" > nix/model-catalog.json
-          git add nix/model-catalog.json
-          if git diff --staged --quiet; then
-            echo "Model catalog pin is already ${REVISION}."
-            exit 0
-          fi
-          git commit -m "chore: update Nix model catalog pin"
-          for attempt in 1 2 3; do
-            if git push origin HEAD:main; then
-              exit 0
-            fi
-            sleep $((attempt * 5))
-            git pull --rebase origin main
-          done
-          exit 1

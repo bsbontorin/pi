@@ -45,7 +45,7 @@
 # /ir extension command (.pi/extensions/import-repro.ts):
 #   pi "/ir <gist-id | gist-url | pi.dev/session URL>"
 
-name: Issue Analysis
+name: assess
 
 on:
   issues:

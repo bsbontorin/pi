@@ -8,6 +8,7 @@
 # Never the test job's own summary; a repository of the tests' own.
 unset GITHUB_STEP_SUMMARY GITHUB_RUN_ID
 export GITHUB_REPOSITORY=test/pi
+export TARGET=550e8400-e29b-41d4-a716-446655440000
 modules=Contents/Resources/runtime/pi-roam/node_modules
 
 # A Pi Roam.app at $1 that passes the report's rules, with package `a` 1.0.0, which the lock holds.
@@ -323,9 +324,9 @@ stand_in_gh() {
 			echo "{ \"workflow_runs\": [ ${listed[*]} ] }"
 		) >"$data/runs-$event.json"
 	}
-	runs schedule 8 schedule main 2026-12-10T11:00:00Z 5 schedule main 2026-12-08T03:30:00Z
-	runs workflow_dispatch 7 push main 2026-12-09T20:00:00Z 4 workflow_dispatch other 2026-12-09T13:00:00Z \
-		6 workflow_dispatch main 2026-12-09T12:00:00Z
+	runs schedule 8 schedule "$TARGET" 2026-12-10T11:00:00Z 5 schedule "$TARGET" 2026-12-08T03:30:00Z
+	runs workflow_dispatch 7 push "$TARGET" 2026-12-09T20:00:00Z 4 workflow_dispatch other 2026-12-09T13:00:00Z \
+		6 workflow_dispatch "$TARGET" 2026-12-09T12:00:00Z 3 workflow_dispatch "$TARGET" 2026-12-09T09:00:00Z
 	echo '{ "workflow_runs": [] }' >"$data/runs-former-schedule.json"
 	runs former-workflow_dispatch 3 workflow_dispatch main 2026-12-09T09:00:00Z
 	echo '{ "created_at": "2026-12-10T10:00:00Z" }' >"$data/run-9.json"
@@ -355,8 +356,8 @@ stand_in_gh() {
 			shift
 		done
 		case "\$url" in
-			*/workflows/pi-roam-mac-release.yml/runs\?*event=schedule*) file=runs-schedule ;;
-			*/workflows/pi-roam-mac-release.yml/runs\?*event=workflow_dispatch*) file=runs-workflow_dispatch ;;
+			*/workflows/signer.yml/runs\?*event=schedule*) file=runs-schedule ;;
+			*/workflows/signer.yml/runs\?*event=workflow_dispatch*) file=runs-workflow_dispatch ;;
 			*/workflows/p4-mac-release.yml/runs\?*event=schedule*) file=runs-former-schedule ;;
 			*/workflows/p4-mac-release.yml/runs\?*event=workflow_dispatch*) file=runs-former-workflow_dispatch ;;
 			*/actions/runs/*/artifacts*) id="\${url#*/actions/runs/}"; file="artifacts-\${id%%/*}" ;;
@@ -374,7 +375,7 @@ test_the_previous_report_is_the_newest_signed_run_on_main_before_this_one_with_o
 	[ "$(PATH="$scratch/bin:$PATH" GITHUB_RUN_ID=9 scripts/previous-contents.sh Pi-contents "$scratch/previous")" = 3 ] ||
 		fail "did not pick run 3: $(cat "$scratch/gh/calls")"
 	[ -f "$scratch/previous/report.json" ] || fail "did not download run 3's report"
-	grep -q "runs?branch=main&status=success&event=schedule&created=" "$scratch/gh/calls" ||
+	grep -q "runs?branch=$TARGET&status=success&event=schedule&created=" "$scratch/gh/calls" ||
 		fail "$(cat "$scratch/gh/calls")"
 	! grep -qE "runs/(8|7|4)/artifacts" "$scratch/gh/calls" || fail "asked a run it must skip: $(cat "$scratch/gh/calls")"
 }
@@ -389,7 +390,7 @@ test_the_previous_report_is_one_of_the_same_name() {
 
 test_a_failed_query_for_one_file_or_event_fails_the_lookup() {
 	local query
-	for query in runs-schedule runs-former-workflow_dispatch; do
+	for query in runs-schedule runs-workflow_dispatch; do
 		stand_in_gh
 		touch "$scratch/gh/down-$query"
 		PATH="$scratch/bin:$PATH" GITHUB_RUN_ID=9 scripts/previous-contents.sh Pi-contents "$scratch/previous" \

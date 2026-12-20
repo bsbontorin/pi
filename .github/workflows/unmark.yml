@@ -1,4 +1,4 @@
-name: Remove Labels On Close
+name: unmark
 
 on:
   issues:

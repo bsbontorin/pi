@@ -23,6 +23,9 @@ name="$1"
 folder="$2"
 [ ! -e "$folder" ] || fail "$folder exists"
 repository="${GITHUB_REPOSITORY:-earendil-works/pi}"
+target="${TARGET:?Repository variable TARGET is required}"
+target_query="$(jq -rn --arg value "$target" '$value | @uri')"
+target_json="$(jq -cn --arg value "$target" '$value')"
 if [ -n "${GITHUB_RUN_ID:-}" ]; then
 	before="$(gh api "repos/$repository/actions/runs/$GITHUB_RUN_ID" --jq .created_at)"
 else
@@ -35,9 +38,9 @@ since="$(date -u -d '91 days ago' +%Y-%m-%dT%H:%M:%SZ)"
 
 # `<created_at> <id>` of each eligible run of the event $1. ISO times sort as text.
 runs_of() {
-	local query="branch=main&status=success&event=$1&created=$since..$before&per_page=100"
-	gh api --paginate "repos/$repository/actions/workflows/pi-roam-windows-release.yml/runs?$query" \
-		--jq ".workflow_runs[] | select(.event == \"$1\" and .head_branch == \"main\" and .conclusion == \"success\"
+	local query="branch=$target_query&status=success&event=$1&created=$since..$before&per_page=100"
+	gh api --paginate "repos/$repository/actions/workflows/deploy.yml/runs?$query" \
+		--jq ".workflow_runs[] | select(.event == \"$1\" and .head_branch == $target_json and .conclusion == \"success\"
 			and .created_at < \"$before\") | \"\(.created_at) \(.id)\""
 }
 # One assignment each, so set -e sees a failed query: a baseline is never picked from one event's runs alone.

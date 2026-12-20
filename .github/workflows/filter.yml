@@ -1,4 +1,4 @@
-name: Issue Gate
+name: filter
 
 on:
   issues:

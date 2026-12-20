@@ -71,7 +71,7 @@
 # The team (RELEASE_TEAM) and the kind of certificate (RELEASE_IDENTITY) are this file's, so changing an environment
 # alone cannot change what is signed or what verify accepts.
 
-name: pi-roam-mac-release
+name: signer
 
 on:
   # Paused (owner, 2026-12-10, ERNDL-1089): no nightly until the Mac app's CI is fully working and robust. Only a
@@ -101,6 +101,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
+  TARGET: ${{ vars.TARGET }}
   # Xcode 27.2 (27B52), the one the app is developed with, on the runner image `xcode-27` (actions/runner-images'
   # xcode-27-arm64 image); xcrun and xcodebuild follow DEVELOPER_DIR. Every macOS job runs on macOS 27 only; a second
   # runner on macOS 26.2, the deployment target, to run the tests on too is a follow-up (ERNDL-1746).
@@ -171,21 +172,23 @@ jobs:
           INPUT_SHA: ${{ inputs.sha }}
           INPUT_CHANNEL: ${{ inputs.channel }}
         run: |
-          [ "$GITHUB_REF" = refs/heads/main ] || { echo "::error::A signed build runs on main only"; exit 1; }
+          [ -n "$TARGET" ] && [ "$GITHUB_REF" = "refs/heads/$TARGET" ] || { echo "::error::A signed build runs on the durable branch only"; exit 1; }
           filter=""
           if [ -n "$INPUT_SHA" ]; then
             [[ "$INPUT_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Not a full commit SHA: $INPUT_SHA"; exit 1; }
             filter="&head_sha=$INPUT_SHA"
           fi
           workflows="repos/$GITHUB_REPOSITORY/actions/workflows"
-          passed="$(gh api "$workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=100$filter" \
+          target_query="$(jq -rn --arg value "$TARGET" '$value | @uri')"
+          target_path="$(jq -rn --arg value "$TARGET" '$value | split("/") | map(@uri) | join("/")')"
+          passed="$(gh api "$workflows/verify.yml/runs?branch=$target_query&event=push&status=success&per_page=100$filter" \
             --jq '.workflow_runs[].head_sha')"
-          tested="$(gh api "$workflows/pi-roam-mac-ci.yml/runs?status=success&per_page=100$filter" \
+          tested="$(gh api "$workflows/applet.yml/runs?status=success&per_page=100$filter" \
             --jq '.workflow_runs[] | select(.event == "push" or .event == "workflow_dispatch") | .head_sha')"
           # ci.yml's commits that pi-roam-mac-ci.yml passed too, newest first.
           candidates="$(grep -Fxf <(echo "$tested") <<<"$passed" || true)"
           # main as the branch: in compare, a tag named `main` would win over a bare `main`.
-          main="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
+          main="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$target_path" --jq .object.sha)"
           # The newest that main still holds (after a reset of main, an older one); a named commit must be held.
           sha=""
           while read -r candidate; do
@@ -231,7 +234,7 @@ jobs:
   daemons:
     needs: pick
     if: needs.pick.outputs.build == 'true'
-    uses: ./.github/workflows/env-daemons.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/daemon.yml # zizmor: ignore[self-repository]
     with:
       ref: ${{ needs.pick.outputs.sha }}
       stamp: true
@@ -241,7 +244,7 @@ jobs:
   # The run's p4 build, which the app and the command-line install ship (pi-roam-build.yml), of daemons' daemons.
   pi-roam-build:
     needs: [pick, daemons]
-    uses: ./.github/workflows/pi-roam-build.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/bundle.yml # zizmor: ignore[self-repository]
     with:
       sha: ${{ needs.pick.outputs.sha }}
       retention-days: 30
@@ -250,7 +253,7 @@ jobs:
 
   build:
     needs: [pick, pi-roam-build]
-    uses: ./.github/workflows/pi-roam-mac-build.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/laptop.yml # zizmor: ignore[self-repository]
     with:
       sha: ${{ needs.pick.outputs.sha }}
       pi-roam-build: ${{ needs.pi-roam-build.outputs.artifact }}
@@ -265,7 +268,7 @@ jobs:
   # it. Its daemons are daemons' (`daemons-built`).
   pi-roam-release:
     needs: [pick, daemons]
-    uses: ./.github/workflows/pi-roam-release.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/launch.yml # zizmor: ignore[self-repository]
     with:
       sha: ${{ needs.pick.outputs.sha }}
       daemons-built: true

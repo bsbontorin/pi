@@ -8,11 +8,11 @@
 # Uploads are only accepted if pkg.earendil.com allows this repository, this workflow on main, and every package it
 # publishes.
 
-name: Preview packages
+name: sample
 
 on:
   workflow_run:
-    workflows: [CI]
+    workflows: [verify]
     types: [completed]
   # Merging deletes the PR's branch (the repo setting "Automatically delete head branches"). A PR closed without
   # deleting its branch keeps its ref until pkg.earendil.com expires it. Not pull_request_target: GitHub blocks it in
@@ -29,7 +29,7 @@ jobs:
     if: >-
       github.event_name == 'workflow_run' && github.event.workflow_run.conclusion != 'cancelled' &&
       github.event.workflow_run.head_repository.full_name == github.repository &&
-      ((github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main') ||
+      ((github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == vars.TARGET) ||
       (github.event.workflow_run.event == 'push' && startsWith(github.event.workflow_run.head_branch, 'v') &&
       github.event.workflow_run.conclusion == 'success') ||
       github.event.workflow_run.event == 'pull_request')
@@ -76,6 +76,7 @@ jobs:
         if: steps.find.outputs.found == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ vars.TARGET }}
           sparse-checkout: scripts
           persist-credentials: false
 
@@ -83,6 +84,7 @@ jobs:
         if: steps.find.outputs.found == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          TARGET: ${{ vars.TARGET }}
           # Event data is passed through env, never interpolated into the script: branch names are PR-controlled.
           EVENT: ${{ github.event.workflow_run.event }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
@@ -99,9 +101,10 @@ jobs:
           else
             # The branch's PR into main; a branch can also have PRs into other branches. It may have closed or received
             # new commits since CI ran, so the ref moves only while the PR is open with this commit as its head.
-            pr=$(jq -r 'map(select(.base.ref == "main")) | .[0].number // empty' <<< "$PULL_REQUESTS")
+            [ -n "$TARGET" ] || { echo '::error::Repository variable TARGET is not configured'; exit 1; }
+            pr=$(jq -r 'map(select(.base.ref == env.TARGET)) | .[0].number // empty' <<< "$PULL_REQUESTS")
             state=$([ -z "$pr" ] || gh api "repos/$GITHUB_REPOSITORY/pulls/$pr" --jq '"\(.state) \(.base.ref) \(.head.sha)"')
-            if [ "$state" = "open main $HEAD_SHA" ]; then
+            if [ "$state" = "open $TARGET $HEAD_SHA" ]; then
               args+=(--ref "pr-$pr")
             else
               echo "::notice::No open PR into main has head $HEAD_SHA; publishing without a pr-<number> ref"
@@ -124,12 +127,14 @@ jobs:
       - name: Check out scripts
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ vars.TARGET }}
           sparse-checkout: scripts
           persist-credentials: false
 
       - name: Delete PR refs
         env:
           GH_TOKEN: ${{ github.token }}
+          TARGET: ${{ vars.TARGET }}
           # Passed through env, never interpolated into the script: whoever pushes a branch chooses its name.
           BRANCH: ${{ github.event.ref }}
         run: |
@@ -144,7 +149,8 @@ jobs:
             *) exit "$status" ;;
           esac
           # The head filter is checked again here: GitHub ignores a malformed one and returns every PR.
-          prs=$(gh api -X GET "repos/$GITHUB_REPOSITORY/pulls" -f state=all -f base=main \
+          [ -n "$TARGET" ] || { echo '::error::Repository variable TARGET is not configured'; exit 1; }
+          prs=$(gh api -X GET "repos/$GITHUB_REPOSITORY/pulls" -f state=all -f base="$TARGET" \
             -f head="$GITHUB_REPOSITORY_OWNER:$BRANCH" --paginate --jq '.[]
               | select(.head.ref == env.BRANCH and .head.repo.full_name == env.GITHUB_REPOSITORY)
               | select(.state == "closed" or env.GONE == "true") | .number')

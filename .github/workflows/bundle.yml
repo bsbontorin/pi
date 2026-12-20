@@ -18,7 +18,7 @@
 # caller gave. No triggers of its own; no concurrency group: a caller's signed run must never be cancelled or queued
 # behind another run's build.
 
-name: pi-roam-build
+name: bundle
 
 on:
   workflow_call:

@@ -13,7 +13,7 @@
 #   vars     MACOS_SIGN_IDENTITY          e.g. "Developer ID Application: Earendil Works GmbH (TEAMID)"
 #            SPARKLE_PUBLIC_KEY           the matching public key; it goes into every build's Info.plist
 
-name: p2-mac nightly
+name: sunset
 
 on:
   schedule:
@@ -36,12 +36,14 @@ concurrency:
   cancel-in-progress: false
 
 env:
+  TARGET: ${{ vars.TARGET }}
   PKG: https://pkg.earendil.com
   APP: pi-mac
   CHANNEL: nightly
 
 jobs:
   build:
+    if: ${{ vars.TARGET != '' && github.ref_name == vars.TARGET }}
     runs-on: macos-latest
     environment: p2-mac-release
     timeout-minutes: 60
@@ -57,12 +59,18 @@ jobs:
           INPUT_SHA: ${{ inputs.sha }}
           FORCE: ${{ inputs.force }}
         run: |
+          [ -n "$TARGET" ] || { echo "::error::Repository variable TARGET is not configured"; exit 1; }
           sha="$INPUT_SHA"
           if [ -z "$sha" ]; then
-            sha=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=1" \
+            target_query="$(jq -rn --arg value "$TARGET" '$value | @uri')"
+            sha=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/verify.yml/runs?branch=$target_query&event=push&status=success&per_page=1" \
               --jq '.workflow_runs[0].head_sha')
           fi
           if ! [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; then echo "::error::Not a full commit SHA: $sha"; exit 1; fi
+          target_path="$(jq -rn --arg value "$TARGET" '$value | split("/") | map(@uri) | join("/")')"
+          target_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$target_path" --jq .object.sha)"
+          status="$(gh api "repos/$GITHUB_REPOSITORY/compare/$target_sha...$sha" --jq .status)"
+          [[ "$status" = behind || "$status" = identical ]] || { echo "::error::Commit is not on the branch configured by TARGET ($status)"; exit 1; }
           current=$(curl -fsS "$PKG/-/apps/$APP/$CHANNEL" | jq -r .sha || true)
           if [ "$current" = "$sha" ] && [ "$FORCE" != "true" ]; then
             echo "::notice::$CHANNEL already has $sha"

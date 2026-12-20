@@ -1,4 +1,4 @@
-name: Approve Contributor
+name: access
 
 on:
   issue_comment:

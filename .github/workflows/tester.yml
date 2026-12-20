@@ -16,7 +16,7 @@
 # caller gave. No triggers of its own; no concurrency group: a caller's signed run must never be cancelled or queued
 # behind another run's check.
 
-name: pi-roam-windows-verify
+name: tester
 
 on:
   workflow_call:
@@ -60,6 +60,7 @@ on:
 permissions: {}
 
 env:
+  TARGET: ${{ vars.TARGET }}
   DOTNET_CLI_TELEMETRY_OPTOUT: "1"
   DOTNET_NOLOGO: "1"
 

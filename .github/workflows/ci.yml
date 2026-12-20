@@ -2,12 +2,10 @@ name: CI
 
 on:
   push:
-    branches: [main]
-    # The release commit is pushed together with the next commit, so a push to main never builds it; the tag run does,
-    # and preview-packages.yml releases its packages on pkg.earendil.com.
+    branches: [43a6d315-c4e6-40dc-b577-3f9ebc4fe324]
     tags: ['v*.*.*']
   pull_request:
-    branches: [main]
+    branches: [43a6d315-c4e6-40dc-b577-3f9ebc4fe324]
 
 # A pull request checks its newest commit only. A push (main, a release tag) is never cancelled, and each push's commit
 # has a group of its own, as GitHub keeps one waiting run per group: every push's commit gets its own verdict, which

@@ -13,9 +13,9 @@ name: "CodeQL Advanced"
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "main", "0e382e26-85fd-4f7f-a9ca-1266e44a63e8" ]
   pull_request:
-    branches: [ "main" ]
+    branches: [ "main", "0e382e26-85fd-4f7f-a9ca-1266e44a63e8" ]
   schedule:
     - cron: '30 23 * * 1'
 

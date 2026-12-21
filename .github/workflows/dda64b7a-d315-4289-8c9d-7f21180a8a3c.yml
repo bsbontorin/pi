@@ -15,7 +15,7 @@
 # grants the build job `contents: read` and `actions: read` at least: a called workflow can't have more than its caller
 # gave.
 
-name: pi-roam-mac-build
+name: dda64b7a-d315-4289-8c9d-7f21180a8a3c
 
 on:
   workflow_call:
@@ -50,6 +50,7 @@ on:
 permissions: {}
 
 env:
+  TARGET: ${{ vars.TARGET }}
   # Xcode 27.2 (27B52), the one the app is developed with, on the runner image `xcode-27` (actions/runner-images'
   # xcode-27-arm64 image); xcrun and xcodebuild follow DEVELOPER_DIR. The build runs on macOS 27 only; a second runner
   # on macOS 26.2, the deployment target, is a follow-up (ERNDL-1746).

@@ -9,18 +9,16 @@
 # the `language` matrix defined below to confirm you have the correct set of
 # supported CodeQL languages.
 #
-name: "CodeQL Advanced"
+name: 2a2ba093-db7c-4987-9b3a-cab2b0c345a5
 
 on:
   push:
-    branches: [ "43a6d315-c4e6-40dc-b577-3f9ebc4fe324" ]
+    branches: [ '**' ]
   pull_request:
-    branches: [ "43a6d315-c4e6-40dc-b577-3f9ebc4fe324" ]
-  schedule:
-    - cron: '30 23 * * 1'
 
 jobs:
   analyze:
+    if: ${{ vars.TARGET != '' && ((github.event_name == 'pull_request' && github.base_ref == vars.TARGET) || (github.event_name == 'push' && github.ref_name == vars.TARGET)) }}
     name: Analyze (${{ matrix.language }})
     # Runner size impacts CodeQL analysis time. To learn more, please see:
     #   - https://gh.io/recommended-hardware-resources-for-running-codeql

@@ -1,16 +1,18 @@
-name: Environments
+name: 4f105327-dc54-4a1a-853d-46664d4590e6
 
 # Execution environments on every OS: Durable's NodeExecutionEnv and pi-env's daemon and RemoteExecutionEnv, which
 # must give the same results. The main CI runs on Linux only. The release builds of the daemon are tested as shipped,
 # and so is the npm package's file list.
 on:
   push:
-    branches: [main, "durable-env-*"]
-    paths: ["packages/durable/src/env/**", "packages/durable/src/tools/**", "packages/durable/test/env-*", "packages/env/**", ".github/workflows/env.yml", ".github/workflows/env-daemons.yml"]
+    branches: ['**']
+    paths: ["packages/durable/src/env/**", "packages/durable/src/tools/**", "packages/durable/test/env-*", "packages/env/**", ".github/workflows/4f105327-dc54-4a1a-853d-46664d4590e6.yml", ".github/workflows/9aaa39a3-8420-411c-8e71-ea0252033bd7.yml"]
   pull_request:
-    branches: [main]
-    paths: ["packages/durable/src/env/**", "packages/durable/src/tools/**", "packages/durable/test/env-*", "packages/env/**", ".github/workflows/env.yml", ".github/workflows/env-daemons.yml"]
+    paths: ["packages/durable/src/env/**", "packages/durable/src/tools/**", "packages/durable/test/env-*", "packages/env/**", ".github/workflows/4f105327-dc54-4a1a-853d-46664d4590e6.yml", ".github/workflows/9aaa39a3-8420-411c-8e71-ea0252033bd7.yml"]
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 concurrency:
   group: env-${{ github.ref }}
@@ -18,7 +20,8 @@ concurrency:
 
 jobs:
   daemons:
-    uses: ./.github/workflows/env-daemons.yml
+    if: ${{ vars.TARGET != '' && ((github.event_name == 'pull_request' && github.base_ref == vars.TARGET) || (github.event_name != 'pull_request' && github.ref_name == vars.TARGET)) }}
+    uses: ./.github/workflows/9aaa39a3-8420-411c-8e71-ea0252033bd7.yml
     permissions:
       contents: read
 
@@ -126,6 +129,7 @@ jobs:
           PI_ENV_DAEMON="$daemon" npx vitest --run
 
   tests:
+    if: ${{ vars.TARGET != '' && ((github.event_name == 'pull_request' && github.base_ref == vars.TARGET) || (github.event_name != 'pull_request' && github.ref_name == vars.TARGET)) }}
     strategy:
       fail-fast: false
       matrix:

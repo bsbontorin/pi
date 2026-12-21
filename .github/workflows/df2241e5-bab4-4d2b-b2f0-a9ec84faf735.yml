@@ -1,11 +1,13 @@
-name: CI
+name: df2241e5-bab4-4d2b-b2f0-a9ec84faf735
 
 on:
   push:
-    branches: [43a6d315-c4e6-40dc-b577-3f9ebc4fe324]
+    branches: ['**']
     tags: ['v*.*.*']
   pull_request:
-    branches: [43a6d315-c4e6-40dc-b577-3f9ebc4fe324]
+
+permissions:
+  contents: read
 
 # A pull request checks its newest commit only. A push (main, a release tag) is never cancelled, and each push's commit
 # has a group of its own, as GitHub keeps one waiting run per group: every push's commit gets its own verdict, which
@@ -16,6 +18,7 @@ concurrency:
 
 jobs:
   build-check:
+    if: ${{ vars.TARGET != '' && ((github.event_name == 'pull_request' && github.base_ref == vars.TARGET) || (github.event_name == 'push' && (github.ref_name == vars.TARGET || github.ref_type == 'tag'))) }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -33,16 +36,18 @@ jobs:
       - name: Build
         run: npm run build
 
-      # Previews are published for main, release tags and PRs from branches of this repo only (see preview-packages.yml).
+      - name: Test workflow chain and previews
+        run: node --test scripts/workflow-chain.test.mjs scripts/preview-packages.test.mjs
+
+      # Only trusted pushes publish previews. PR code never gets publication credentials.
       - name: Pack preview packages
-        if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+        if: github.event_name == 'push'
         env:
-          # Pull request runs check out a merge commit; tarballs are keyed by the PR head commit.
-          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          SHA: ${{ github.sha }}
         run: node scripts/preview-packages.mjs pack --sha "$SHA" --out "$RUNNER_TEMP/preview-packages"
 
       - name: Upload preview packages
-        if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+        if: github.event_name == 'push'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: preview-packages
@@ -67,6 +72,7 @@ jobs:
   # (mutation-paths), no strict assert takes a DOM element (assert-operands), every built-in message has German
   # (catalogs), and the entry points export exactly what they pin (entry-points). p4 needs Node 26.
   pi-roam-checks:
+    if: ${{ vars.TARGET != '' && ((github.event_name == 'pull_request' && github.base_ref == vars.TARGET) || (github.event_name == 'push' && (github.ref_name == vars.TARGET || github.ref_type == 'tag'))) }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -109,6 +115,7 @@ jobs:
   # test also runs on p4's floor (`engines.node`) and on the release's pinned Node (pi-roam-release.yml's NODE_VERSION),
   # beside the current Node 26 above.
   pi-roam-register-floor:
+    if: ${{ vars.TARGET != '' && ((github.event_name == 'pull_request' && github.base_ref == vars.TARGET) || (github.event_name == 'push' && (github.ref_name == vars.TARGET || github.ref_type == 'tag'))) }}
     name: pi-roam-register-floor (${{ matrix.node }})
     runs-on: ubuntu-latest
     strategy:
@@ -132,6 +139,7 @@ jobs:
   # through test.sh, as a local run there does (isolated home, a deep TMPDIR): file watching (FSEvents), socket path
   # limits and timing differ from Linux and broke tests that CI on Linux never saw.
   test:
+    if: ${{ vars.TARGET != '' && ((github.event_name == 'pull_request' && github.base_ref == vars.TARGET) || (github.event_name == 'push' && (github.ref_name == vars.TARGET || github.ref_type == 'tag'))) }}
     name: test (${{ matrix.name }}${{ matrix.os == 'macos-latest' && ', macos' || '' }})
     runs-on: ${{ matrix.os }}
     strategy:
@@ -180,6 +188,7 @@ jobs:
         run: ./test.sh scripts/test-suite.sh "${{ matrix.name }}"
 
   mcp-conformance:
+    if: ${{ vars.TARGET != '' && ((github.event_name == 'pull_request' && github.base_ref == vars.TARGET) || (github.event_name == 'push' && (github.ref_name == vars.TARGET || github.ref_type == 'tag'))) }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -198,3 +207,27 @@ jobs:
       # regressions against packages/coding-agent/test/mcp-conformance/baseline.json.
       - name: MCP client conformance
         run: npm run test:mcp-conformance
+
+  preview:
+    needs: [build-check, pi-roam-checks, pi-roam-register-floor, test, mcp-conformance]
+    if: ${{ github.event_name == 'push' && vars.TARGET != '' && ((github.ref_type == 'branch' && github.ref_name == vars.TARGET) || github.ref_type == 'tag') }}
+    uses: ./.github/workflows/f843b578-530a-4b59-bc40-89c68e03dcae.yml
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+      pull-requests: read
+
+  catalog:
+    needs: [build-check, pi-roam-checks, pi-roam-register-floor, test, mcp-conformance]
+    if: ${{ github.event_name == 'push' && github.ref_type == 'branch' && vars.TARGET != '' && github.ref_name == vars.TARGET }}
+    uses: ./.github/workflows/5ab6d4a0-ac65-466a-9ceb-4e429e37001c.yml
+    permissions:
+      contents: read
+
+  nix:
+    needs: catalog
+    if: ${{ github.event_name == 'push' && github.ref_type == 'branch' && vars.TARGET != '' && github.ref_name == vars.TARGET }}
+    uses: ./.github/workflows/09ae093a-5634-4f89-b09a-f0c5e6e50f91.yml
+    permissions:
+      contents: write

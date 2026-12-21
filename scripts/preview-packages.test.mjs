@@ -13,6 +13,7 @@ const script = join(dirname(fileURLToPath(import.meta.url)), "preview-packages.m
 const sha = "a".repeat(40);
 const newerSha = "b".repeat(40);
 const mainSha = "c".repeat(40);
+const target = "550e8400-e29b-41d4-a716-446655440000";
 const REPO_API = "/repos/earendil-works/pi/";
 
 function temporaryDirectory(t) {
@@ -28,7 +29,7 @@ function writePackage(repo, directory, manifest) {
 
 /** GitHub's answers for a commit on main: compare against main's SHA says how the commit relates to main. */
 function onMain(status = "behind") {
-	return { "git/ref/heads/main": { object: { sha: mainSha } }, [`compare/${mainSha}...${sha}`]: { status } };
+	return { [`git/ref/heads/${target}`]: { object: { sha: mainSha } }, [`compare/${mainSha}...${sha}`]: { status } };
 }
 
 /** GitHub's answers for a release tag of the commit on main. */
@@ -80,7 +81,7 @@ function writeArtifact(directory) {
 	writeFileSync(join(directory, "manifest.json"), JSON.stringify({ sha, packages }));
 }
 
-function publish(server, dir, args = ["--event", "pull_request", "--ref", "pr-1"]) {
+function publish(server, dir, args = ["--event", "pull_request", "--ref", "pr-1"], targetValue = target) {
 	const { GITHUB_STEP_SUMMARY: _, ...env } = process.env;
 	const common = ["publish", "--sha", sha, "--run", "7", "--dir", dir];
 	return run(process.execPath, [script, ...common, ...args, "--base-url", server.url], {
@@ -90,6 +91,7 @@ function publish(server, dir, args = ["--event", "pull_request", "--ref", "pr-1"
 			ACTIONS_ID_TOKEN_REQUEST_TOKEN: "runner",
 			GITHUB_API_URL: server.url,
 			GITHUB_REPOSITORY: "earendil-works/pi",
+			TARGET: targetValue,
 			GH_TOKEN: "job-token",
 		},
 	});
@@ -179,7 +181,7 @@ test("publish decides what a push run publishes", async (t) => {
 		"git/tags/t2": { object: { type: "commit", sha } },
 	};
 	const cases = [
-		["main", onMain("identical"), [["/_/refs", { sha, refs: ["main"], run: 7 }]]],
+		[target, onMain("identical"), [["/_/refs", { sha, refs: [target], run: 7 }]]],
 		["v1.2.3", released("v1.2.3"), [release("v1.2.3"), latest]],
 		// An annotated tag can point at another annotated tag before the commit.
 		["v1.2.3", nested, [release("v1.2.3"), latest]],
@@ -192,6 +194,28 @@ test("publish decides what a push run publishes", async (t) => {
 		writeArtifact(dir);
 		await publish(server, dir, pushRun(branch));
 		assert.deepEqual([branch, posts(server)], [branch, expected]);
+	}
+});
+
+test("publish rejects an absent TARGET before uploading", async (t) => {
+	const server = await startServer(t);
+	const dir = join(temporaryDirectory(t), "artifact");
+	writeArtifact(dir);
+	await assert.rejects(publish(server, dir, pushRun(target), ""), /TARGET/);
+	assert.deepEqual(server.requests, []);
+});
+
+test("publish accepts main and UUID v4 branch names as TARGET", async (t) => {
+	for (const branch of ["main", "22c648ae-82df-41db-83e5-a1b3e801df21"]) {
+		const encodedBranch = branch.split("/").map(encodeURIComponent).join("/");
+		const server = await startServer(t, {
+			github: { [`git/ref/heads/${encodedBranch}`]: { object: { sha: mainSha } }, [`compare/${mainSha}...${sha}`]: { status: "behind" } },
+		});
+		const dir = join(temporaryDirectory(t), "artifact");
+		writeArtifact(dir);
+		const { stdout } = await publish(server, dir, pushRun(branch), branch);
+		assert.deepEqual(posts(server), [["/_/refs", { sha, refs: [branch], run: 7 }]]);
+		assert.ok(stdout.includes(`@${encodeURIComponent(branch)}`));
 	}
 });
 
@@ -210,7 +234,7 @@ test("publish refuses push runs off main, of other commits or with failing CI", 
 	const otherCommit = { ...onMain(), "git/ref/tags/v1.2.3": { object: { type: "commit", sha: newerSha } } };
 	const cases = [
 		// A tag named main on an unreviewed commit: a bare `main` in compare would resolve to the tag.
-		["tag named main", "main", "success", { ...onMain("diverged"), [`compare/main...${sha}`]: { status: "identical" } }],
+		["tag named target", target, "success", { ...onMain("diverged"), [`compare/${target}...${sha}`]: { status: "identical" } }],
 		["release tag off main", "v1.2.3", "success", { ...released("v1.2.3"), ...onMain("ahead") }],
 		["tag of another commit", "v1.2.3", "success", otherCommit],
 		["missing tag", "v1.2.3", "success", onMain()],

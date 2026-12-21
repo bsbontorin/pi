@@ -1,4 +1,4 @@
-name: Issue Gate
+name: e5f2dbbc-b2cf-4e87-bc69-86e7f9ea13b7
 
 on:
   issues:
@@ -13,7 +13,10 @@ on:
 
 jobs:
   check-contributor:
+    if: ${{ vars.TARGET != '' }}
     runs-on: ubuntu-latest
+    env:
+      TARGET: ${{ vars.TARGET }}
     permissions:
       contents: read
       issues: write
@@ -37,7 +40,7 @@ jobs:
                 : context.payload.issue;
             if (issue.pull_request) throw new Error(`#${issue.number} is a pull request`);
             const issueAuthor = issue.user.login;
-            const defaultBranch = context.payload.repository.default_branch;
+            const defaultBranch = process.env.TARGET;
             const isBotAuthor = issueAuthor.endsWith('[bot]');
 
             if (TRUSTED_BOT_AUTHORS.has(issueAuthor)) {

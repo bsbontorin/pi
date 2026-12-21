@@ -1,0 +1,60 @@
+name: 1f319d7e-4def-4d3a-a6ba-4b64b64afde7
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  check-contributor:
+    if: ${{ vars.TARGET == '' || github.base_ref == vars.TARGET }}
+    name: Check contributor
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check contributor access
+        env:
+          TARGET: ${{ vars.TARGET }}
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const pull = context.payload.pull_request;
+            if (!process.env.TARGET) {
+              core.setFailed('Repository variable TARGET is not configured.');
+              return;
+            }
+            const author = pull.user.login;
+            const trustedBots = new Set(['dependabot[bot]', 'sentry[bot]', 'claude[bot]', 'robopipi[bot]']);
+
+            if (author.toLowerCase() === owner.toLowerCase() || trustedBots.has(author)) {
+              core.info('Repository owner or trusted bot.');
+              return;
+            }
+
+            try {
+              const { data } = await github.rest.repos.getCollaboratorPermissionLevel({ owner, repo, username: author });
+              if (['admin', 'maintain', 'write'].includes(data.permission)) {
+                core.info('Contributor has write access.');
+                return;
+              }
+            } catch (error) {
+              core.info(`Could not determine collaborator permissions: ${error.status || 'unknown error'}.`);
+            }
+
+            const { data } = await github.rest.repos.getContent({
+              owner,
+              repo,
+              path: '.github/APPROVED_CONTRIBUTORS',
+              ref: pull.base.sha,
+            });
+            if (!('content' in data)) throw new Error('Approved contributors list is not a file.');
+            const approved = Buffer.from(data.content, 'base64').toString('utf8')
+              .split(/\r?\n/)
+              .some(line => {
+                const fields = line.trim().split(/\s+/);
+                return fields.length === 2 && fields[0].toLowerCase() === author.toLowerCase() && fields[1].toLowerCase() === 'pr';
+              });
+            if (!approved) core.setFailed('Contributor is not approved to open pull requests.');

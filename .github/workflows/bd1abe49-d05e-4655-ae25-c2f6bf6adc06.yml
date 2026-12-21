@@ -21,16 +21,15 @@
 # Between jobs the files travel as artifacts uploaded and downloaded as they are (`archive: false`,
 # `skip-decompress`), each checked by the SHA-256 its job printed before anything of it is used.
 
-name: pi-roam-windows-ci
+name: bd1abe49-d05e-4655-ae25-c2f6bf6adc06
 
 on:
   # Pull requests stay on (owner, 2026-12-11): a pull request's run is the dry run of the release's steps. Pushes are
   # paused (ERNDL-1710) until the first runs are reliable: until then a commit on main is made signable by a dispatch
   # of this workflow on it. To re-enable, restore the trigger.
   pull_request:
-    branches: [main]
     paths:
-      ["apps/p4-windows/**", "apps/p4/plugins/host-bridge/spec/fixture/**", ".github/workflows/pi-roam-windows-*.yml"]
+      ["apps/p4-windows/**", "apps/p4/plugins/host-bridge/spec/fixture/**", ".github/workflows/bd1abe49-d05e-4655-ae25-c2f6bf6adc06.yml", ".github/workflows/aa60662c-7469-4ed5-8676-e1b3ee8767ee.yml", ".github/workflows/3dd5efc8-0f49-40b0-84e1-143c684060c9.yml", ".github/workflows/e49ca485-dfbf-47fa-9a5f-6befc83c7a60.yml"]
   # push:
   #   branches: [main]
   #   paths:
@@ -47,6 +46,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
+  TARGET: ${{ vars.TARGET }}
   # The publisher, as tools/vm package's test certificate: App Installer names the publisher by the signer's CN, so it
   # is the real one's; its O makes its packages another identity than the real ones (README, "The package"). Its
   # channel never resolves, so a test package finds no update.
@@ -65,6 +65,7 @@ defaults:
 jobs:
   # The commit's version, and the publisher and channel as outputs for verify's `with`, which cannot read `env`.
   version:
+    if: ${{ vars.TARGET != '' && ((github.event_name == 'pull_request' && github.base_ref == vars.TARGET) || (github.event_name != 'pull_request' && github.ref_name == vars.TARGET)) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -94,6 +95,7 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
   scripts:
+    if: ${{ vars.TARGET != '' && ((github.event_name == 'pull_request' && github.base_ref == vars.TARGET) || (github.event_name != 'pull_request' && github.ref_name == vars.TARGET)) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -140,6 +142,7 @@ jobs:
         run: ci/test.sh
 
   test:
+    if: ${{ vars.TARGET != '' && ((github.event_name == 'pull_request' && github.base_ref == vars.TARGET) || (github.event_name != 'pull_request' && github.ref_name == vars.TARGET)) }}
     runs-on: windows-2025
     timeout-minutes: 30
     permissions:
@@ -166,7 +169,8 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
   build:
-    uses: ./.github/workflows/pi-roam-windows-build.yml # zizmor: ignore[self-repository]
+    if: ${{ vars.TARGET != '' && ((github.event_name == 'pull_request' && github.base_ref == vars.TARGET) || (github.event_name != 'pull_request' && github.ref_name == vars.TARGET)) }}
+    uses: ./.github/workflows/aa60662c-7469-4ed5-8676-e1b3ee8767ee.yml # zizmor: ignore[self-repository]
     with:
       sha: ${{ github.sha }}
       retention-days: 7
@@ -253,7 +257,7 @@ jobs:
 
   verify:
     needs: [version, sign]
-    uses: ./.github/workflows/pi-roam-windows-verify.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/3dd5efc8-0f49-40b0-84e1-143c684060c9.yml # zizmor: ignore[self-repository]
     with:
       sha: ${{ github.sha }}
       version: ${{ needs.version.outputs.version }}

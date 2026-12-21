@@ -1,4 +1,4 @@
-name: pi-env daemons
+name: 9aaa39a3-8420-411c-8e71-ea0252033bd7
 
 # Builds the pi-env daemon for every remote system @earendil-works/pi-env supports, on native runners, as artifacts
 # named pi-env-<platform>-<arch>. Build Binaries calls this before publishing npm packages; the Environments workflow
@@ -24,6 +24,7 @@ permissions:
 
 jobs:
   build:
+    if: ${{ vars.TARGET != '' && (github.event_name != 'workflow_dispatch' || github.ref_name == vars.TARGET) }}
     strategy:
       fail-fast: true
       matrix:

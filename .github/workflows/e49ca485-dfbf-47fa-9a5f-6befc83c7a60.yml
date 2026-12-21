@@ -51,7 +51,7 @@
 # to it alone, the repository's OIDC subject can include `job_workflow_ref` (a repository setting, which every other
 # federation of the repository then follows), with the credential's subject to match.
 
-name: pi-roam-windows-release
+name: e49ca485-dfbf-47fa-9a5f-6befc83c7a60
 
 on:
   # Paused (owner, 2026-12-11, ERNDL-1710): no nightly until the first runs are reliable. Only a dispatch on main runs
@@ -76,6 +76,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
+  TARGET: ${{ vars.TARGET }}
   # The app's update channels on dl.earendil.com (ERNDL-1608): each channel is a folder of it, its feed
   # <channel>/Pi.appinstaller, its files <channel>/files/, and the channel itself answers its current build as JSON.
   DL_APP: https://dl.earendil.com/pi-windows-dev
@@ -142,7 +143,7 @@ jobs:
           EVENT: ${{ github.event_name }}
           INPUT_SHA: ${{ inputs.sha }}
         run: |
-          [ "$GITHUB_REF" = refs/heads/main ] || { echo "::error::A signed build runs on main only"; exit 1; }
+          [ -n "$TARGET" ] && [ "$GITHUB_REF" = "refs/heads/$TARGET" ] || { echo "::error::A signed build runs on the durable branch only"; exit 1; }
           [ -n "$RELEASE_PUBLISHER" ] && [ -n "$ARTIFACT_SIGNING_PROFILE" ] ||
             { echo "::error::No certificate profile yet (ERNDL-1353): RELEASE_PUBLISHER and ARTIFACT_SIGNING_PROFILE are empty"; exit 1; }
           filter=""
@@ -151,18 +152,20 @@ jobs:
             filter="&head_sha=$INPUT_SHA"
           fi
           workflows="repos/$GITHUB_REPOSITORY/actions/workflows"
-          passed="$(gh api "$workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=100$filter" \
+          target_query="$(jq -rn --arg value "$TARGET" '$value | @uri')"
+          target_path="$(jq -rn --arg value "$TARGET" '$value | split("/") | map(@uri) | join("/")')"
+          passed="$(gh api "$workflows/df2241e5-bab4-4d2b-b2f0-a9ec84faf735.yml/runs?branch=$target_query&event=push&status=success&per_page=100$filter" \
             --jq '.workflow_runs[].head_sha')"
           # Windows CI's runs asked for by event, so its pull-request runs (which do not count) never fill the page; one
           # assignment each, so a failed query fails the step.
-          windows_ci="$workflows/pi-roam-windows-ci.yml/runs?status=success&per_page=100$filter"
+          windows_ci="$workflows/bd1abe49-d05e-4655-ae25-c2f6bf6adc06.yml/runs?status=success&per_page=100$filter"
           pushed="$(gh api "$windows_ci&event=push" --jq '.workflow_runs[].head_sha')"
           dispatched="$(gh api "$windows_ci&event=workflow_dispatch" --jq '.workflow_runs[].head_sha')"
           # ci.yml's commits that pi-roam-windows-ci.yml passed too, newest first (ci.yml's order).
           candidates="$(grep -Fxf <(printf '%s\n%s\n' "$pushed" "$dispatched") <<<"$passed" || true)"
           # main as the branch, read once: in compare, a tag named `main` would win over a bare `main`, and every
           # candidate is compared with the same main.
-          main="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
+          main="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$target_path" --jq .object.sha)"
           [[ "$main" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Not a commit SHA for main from GitHub: $main"; exit 1; }
           # The newest that main still holds (after a reset of main, an older one); a named commit must be held.
           sha=""
@@ -209,7 +212,7 @@ jobs:
   build:
     needs: pick
     if: needs.pick.outputs.build == 'true'
-    uses: ./.github/workflows/pi-roam-windows-build.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/aa60662c-7469-4ed5-8676-e1b3ee8767ee.yml # zizmor: ignore[self-repository]
     with:
       sha: ${{ needs.pick.outputs.sha }}
       retention-days: 30
@@ -326,7 +329,7 @@ jobs:
 
   verify:
     needs: [pick, release]
-    uses: ./.github/workflows/pi-roam-windows-verify.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/3dd5efc8-0f49-40b0-84e1-143c684060c9.yml # zizmor: ignore[self-repository]
     with:
       sha: ${{ needs.pick.outputs.sha }}
       version: ${{ needs.pick.outputs.version }}

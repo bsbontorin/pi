@@ -1,26 +1,35 @@
-name: Validate UUIDs
+name: e16fa6bb-5787-4c84-b5c6-1160ed540c1a
 
 on:
   pull_request:
     types: [opened, reopened, synchronize, edited, ready_for_review]
-    branches:
-      - 43a6d315-c4e6-40dc-b577-3f9ebc4fe324
 
 permissions:
   contents: read
   pull-requests: read
 
 jobs:
-  validate-uuids:
-    name: Validate UUIDs
+  review:
+    name: review
     runs-on: ubuntu-latest
     steps:
       - name: Validate branch, title, and commit messages
+        env:
+          TARGET: ${{ vars.TARGET }}
         uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
         with:
           script: |
             const { owner, repo } = context.repo;
             const pull = context.payload.pull_request;
+            const target = process.env.TARGET;
+            if (!target) {
+              core.setFailed('Repository variable TARGET is not configured.');
+              return;
+            }
+            if (pull.base.ref !== target) {
+              core.info('This pull request does not target TARGET.');
+              return;
+            }
             const uuidV4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
             const validUuid = value => value.length === 36 && uuidV4.test(value);
 

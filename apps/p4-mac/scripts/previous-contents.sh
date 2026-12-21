@@ -30,6 +30,9 @@ folder="$2"
 	exit 1
 }
 repository="${GITHUB_REPOSITORY:-earendil-works/pi}"
+target="${TARGET:?Repository variable TARGET is required}"
+target_query="$(jq -rn --arg value "$target" '$value | @uri')"
+target_json="$(jq -cn --arg value "$target" '$value')"
 if [ -n "${GITHUB_RUN_ID:-}" ]; then
 	before="$(gh api "repos/$repository/actions/runs/$GITHUB_RUN_ID" --jq .created_at)"
 else
@@ -45,17 +48,15 @@ since="$(date -u -v-91d +%Y-%m-%dT%H:%M:%SZ)"
 
 # `<created_at> <id>` of each eligible run of the workflow file $1 and the event $2. ISO times sort as text.
 runs_of() {
-	local query="branch=main&status=success&event=$2&created=$since..$before&per_page=100"
+	local query="branch=$target_query&status=success&event=$2&created=$since..$before&per_page=100"
 	gh api --paginate "repos/$repository/actions/workflows/$1/runs?$query" \
-		--jq ".workflow_runs[] | select(.event == \"$2\" and .head_branch == \"main\" and .conclusion == \"success\"
+		--jq ".workflow_runs[] | select(.event == \"$2\" and .head_branch == $target_json and .conclusion == \"success\"
 			and .created_at < \"$before\") | \"\(.created_at) \(.id)\""
 }
 # One assignment each, so set -e sees a failed query: a baseline is never picked from some of the runs alone.
-schedule="$(runs_of pi-roam-mac-release.yml schedule)"
-dispatch="$(runs_of pi-roam-mac-release.yml workflow_dispatch)"
-former_schedule="$(runs_of p4-mac-release.yml schedule)"
-former_dispatch="$(runs_of p4-mac-release.yml workflow_dispatch)"
-runs="$(printf '%s\n%s\n%s\n%s\n' "$schedule" "$dispatch" "$former_schedule" "$former_dispatch" | LC_ALL=C sort -r)"
+schedule="$(runs_of 0d57d992-1276-4bf6-b100-b6f35f9b5914.yml schedule)"
+dispatch="$(runs_of 0d57d992-1276-4bf6-b100-b6f35f9b5914.yml workflow_dispatch)"
+runs="$(printf '%s\n%s\n' "$schedule" "$dispatch" | LC_ALL=C sort -r)"
 
 while read -r _ run; do
 	[ -n "$run" ] || continue

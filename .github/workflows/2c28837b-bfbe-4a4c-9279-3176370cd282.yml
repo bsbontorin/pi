@@ -1,4 +1,4 @@
-name: Build Binaries
+name: 2c28837b-bfbe-4a4c-9279-3176370cd282
 
 on:
   push:
@@ -37,6 +37,21 @@ jobs:
         with:
           ref: ${{ env.SOURCE_REF }}
           persist-credentials: false
+
+      - name: Verify source is on TARGET
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET: ${{ vars.TARGET }}
+        run: |
+          set -euo pipefail
+          [ -n "$TARGET" ] || { echo '::error::Repository variable TARGET is not configured'; exit 1; }
+          target_path="$(jq -rn --arg value "$TARGET" '$value | split("/") | map(@uri) | join("/")')"
+          target_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$target_path" --jq .object.sha)"
+          source_sha="$(git rev-parse HEAD)"
+          status="$(gh api "repos/$GITHUB_REPOSITORY/compare/$target_sha...$source_sha" --jq .status)"
+          [[ "$status" = behind || "$status" = identical ]] || {
+            echo "::error::Release source is not on the branch configured by TARGET ($status)"; exit 1;
+          }
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
@@ -305,7 +320,7 @@ jobs:
   # Built once for the whole run, from the release's commit: pi-roam-release takes the same artifacts (`daemons-built`).
   env-daemons:
     needs: pi-roam-commit
-    uses: ./.github/workflows/env-daemons.yml
+    uses: ./.github/workflows/9aaa39a3-8420-411c-8e71-ea0252033bd7.yml
     permissions:
       contents: read
     with:
@@ -414,7 +429,7 @@ jobs:
 
   pi-roam-release:
     needs: [pi-roam-commit, env-daemons]
-    uses: ./.github/workflows/pi-roam-release.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/92e131c7-2591-441f-ba08-d965e8a7894e.yml # zizmor: ignore[self-repository]
     with:
       sha: ${{ needs.pi-roam-commit.outputs.sha }}
       keep-tarball: true

@@ -1,14 +1,17 @@
-name: Publish Model Catalog
+name: 5ab6d4a0-ac65-466a-9ceb-4e429e37001c
 
 on:
-  workflow_run:
-    workflows:
-      - CI
-    types:
-      - completed
+  workflow_call:
+    inputs:
+      source_ref:
+        type: string
+        default: ''
+      publish:
+        type: boolean
+        default: false
   pull_request:
     paths:
-      - '.github/workflows/publish-model-catalog.yml'
+      - '.github/workflows/5ab6d4a0-ac65-466a-9ceb-4e429e37001c.yml'
       - '.gitignore'
       - 'package.json'
       - 'packages/ai/**'
@@ -16,17 +19,12 @@ on:
       - 'scripts/model-catalog-minimum-version.mjs'
       - 'scripts/model-catalog-protocol.ts'
       - 'scripts/publish-model-catalog.mjs'
-  # GitHub schedules use UTC. Run hourly candidates across the CET/CEST
-  # boundaries; the publish job only uploads at 10:17, 12:17, and 14:17
-  # Europe/Vienna time.
-  schedule:
-    - cron: '17 8-13 * * 1-5'
   workflow_dispatch:
     inputs:
       source_ref:
         description: 'Commit, branch, or tag to generate from'
         required: false
-        default: 'main'
+        default: ''
         type: string
       publish:
         description: 'Upload the generated catalog to production R2'
@@ -39,18 +37,30 @@ permissions:
 
 jobs:
   generate:
-    if: ${{ github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main') }}
+    if: ${{ vars.TARGET != '' && ((github.event_name == 'pull_request' && github.base_ref == vars.TARGET) || (github.event_name == 'push' && github.ref_type == 'branch' && github.ref_name == vars.TARGET) || (github.event_name == 'workflow_dispatch' && github.ref_name == vars.TARGET)) }}
     runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.checkout.outputs.commit }}
     env:
-      SOURCE_REF: ${{ github.event.workflow_run.head_sha || inputs.source_ref || github.sha }}
+      SOURCE_REF: ${{ (github.event_name == 'workflow_dispatch' && inputs.source_ref) || github.sha }}
     steps:
       - name: Checkout
+        id: checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ env.SOURCE_REF }}
           persist-credentials: false
           # The compatibility check reads the latest release's source from its git tag.
           fetch-depth: 0
+
+      - name: Verify manually selected source
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.source_ref != '' }}
+        env:
+          TARGET: ${{ vars.TARGET }}
+        run: |
+          git merge-base --is-ancestor HEAD "refs/remotes/origin/$TARGET" || {
+            echo '::error::The selected source is not on the branch configured by TARGET'; exit 1;
+          }
 
       - name: Setup Node.js
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
@@ -81,7 +91,7 @@ jobs:
           retention-days: 14
 
   publish:
-    if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_run' || (github.event_name == 'workflow_dispatch' && inputs.publish) }}
+    if: ${{ (github.event_name == 'push' && github.ref_type == 'branch' && github.ref_name == vars.TARGET) || (github.event_name == 'workflow_dispatch' && inputs.publish) }}
     needs: generate
     runs-on: ubuntu-latest
     environment: pi-model-upload
@@ -89,7 +99,7 @@ jobs:
       group: publish-model-catalog-r2
       cancel-in-progress: true
     env:
-      SOURCE_REF: ${{ github.event.workflow_run.head_sha || inputs.source_ref || github.sha }}
+      SOURCE_REF: ${{ needs.generate.outputs.sha }}
       AWS_ACCESS_KEY_ID: ${{ secrets.PI_ARTIFACTS_R2_ACCESS_KEY_ID }}
       AWS_SECRET_ACCESS_KEY: ${{ secrets.PI_ARTIFACTS_R2_SECRET_ACCESS_KEY }}
       AWS_DEFAULT_REGION: auto
@@ -135,12 +145,8 @@ jobs:
             allowed=true
             reason="manual publication"
           elif (( local_day <= 5 && local_hour >= 10 && local_hour < 15 )); then
-            if [[ "$EVENT_NAME" != "schedule" ]] || (( (local_hour - 10) % 2 == 0 )); then
-              allowed=true
-              reason="business-hours publication"
-            else
-              reason="not a scheduled 10:17, 12:17, or 14:17 Europe/Vienna publication"
-            fi
+            allowed=true
+            reason="business-hours publication"
           fi
 
           echo "allowed=$allowed" >> "$GITHUB_OUTPUT"

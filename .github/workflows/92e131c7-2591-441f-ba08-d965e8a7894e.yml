@@ -21,7 +21,7 @@
 # No triggers of its own but a dispatch for now; which pushes and pull requests run it, and a nightly, is p4's choice
 # later. No concurrency group: a caller's signed run must never be cancelled or queued behind another run's test.
 
-name: pi-roam-release
+name: 92e131c7-2591-441f-ba08-d965e8a7894e
 
 on:
   workflow_call:
@@ -62,10 +62,10 @@ env:
 
 jobs:
   daemons:
-    if: ${{ !inputs.daemons-built }}
+    if: ${{ vars.TARGET != '' && (github.event_name != 'workflow_dispatch' || github.ref_name == vars.TARGET) && !inputs.daemons-built }}
     # Workspace-relative as env.yml and build-binaries.yml call it: actionlint refuses GitHub's `$/` form yet, and a
     # job's reusable workflow is read from this run's commit, never from a runner's files.
-    uses: ./.github/workflows/env-daemons.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/9aaa39a3-8420-411c-8e71-ea0252033bd7.yml # zizmor: ignore[self-repository]
     with:
       # The commit, never a branch, which could move before a job starts.
       ref: ${{ inputs.sha || github.sha }}
@@ -75,7 +75,7 @@ jobs:
   release:
     needs: daemons
     # The daemons built here, or by the caller (`daemons-built`: this run's skipped job).
-    if: ${{ !cancelled() && (needs.daemons.result == 'success' || (inputs.daemons-built && needs.daemons.result == 'skipped')) }}
+    if: ${{ vars.TARGET != '' && (github.event_name != 'workflow_dispatch' || github.ref_name == vars.TARGET) && !cancelled() && (needs.daemons.result == 'success' || (inputs.daemons-built && needs.daemons.result == 'skipped')) }}
     runs-on: ubuntu-latest
     # The build of p4 and its packages, two installs from the registry and the release test: a few minutes (the test's
     # cases about 25 seconds on a laptop's Linux container), each case bounded at 15 minutes by test:release.

@@ -1,6 +1,6 @@
 import type { NativeClipboard } from "@earendil-works/pi-tui";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { copyToClipboard, readClipboardText } from "../src/utils/clipboard.ts";
+import { copyToClipboard, readClipboardFilePaths, readClipboardText } from "../src/utils/clipboard.ts";
 
 const mocks = vi.hoisted(() => ({
 	getNativeClipboard: vi.fn<() => NativeClipboard | undefined>(),
@@ -67,6 +67,35 @@ describe("Linux clipboard", () => {
 			getImage: async () => null,
 		});
 		expect(await readClipboardText()).toBeNull();
+	});
+
+	test("reads local file URLs from Wayland, ignoring invalid or remote entries", async () => {
+		vi.stubEnv("WAYLAND_DISPLAY", "wayland-0");
+		mocks.command.mockResolvedValue(
+			Buffer.from(
+				"# comment\r\nfile:///tmp/a%20b.png\r\nfile:///tmp/a%5Cb\r\nfile://remote/tmp/no\r\nhttps://example.com\r\nfile:///tmp/a%00b\r\n",
+			),
+		);
+		expect(await readClipboardFilePaths()).toEqual(["/tmp/a b.png", "/tmp/a\\b"]);
+		expect(mocks.command).toHaveBeenCalledWith("wl-paste", ["--no-newline", "--type", "text/uri-list"], {
+			timeoutMs: 5000,
+		});
+	});
+
+	test("reads X11 file URLs when Wayland is unavailable", async () => {
+		vi.stubEnv("WAYLAND_DISPLAY", "wayland-0");
+		vi.stubEnv("DISPLAY", ":0");
+		mocks.command.mockImplementation(async (name) => (name === "xclip" ? Buffer.from("file:///tmp/a\n") : undefined));
+		expect(await readClipboardFilePaths()).toEqual(["/tmp/a"]);
+		expect(mocks.command).toHaveBeenCalledWith("xclip", ["-selection", "clipboard", "-out", "-t", "text/uri-list"], {
+			timeoutMs: 5000,
+		});
+	});
+
+	test("returns no file paths when the clipboard has no local file URLs", async () => {
+		vi.stubEnv("DISPLAY", ":0");
+		mocks.command.mockResolvedValue(Buffer.from("https://example.com\n"));
+		expect(await readClipboardFilePaths()).toBeNull();
 	});
 
 	test("writes text through Wayland", async () => {

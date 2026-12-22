@@ -34,7 +34,7 @@ test("build, checks, tests and CodeQL run on pushes and PRs to TARGET without sk
 		assert.ok(job.steps.every((step) => step.if === undefined), `${jobName} has a conditionally skipped step`);
 	}
 	const gate = workflows.find(({ definition }) => definition.jobs?.gate).definition.jobs.gate;
-	assert.deepEqual(gate.strategy.matrix.gate, ["build", "check", "test-scripts", "test-tui", "test-agent", "test-mcp"]);
+	assert.deepEqual(gate.strategy.matrix.gate, ["build", "check", "test-scripts", "test-tui", "test-agent", "test-mcp", "test-schema"]);
 	assert.equal(gate.name, "${{ matrix.gate }}");
 	assert.equal(gate.strategy["fail-fast"], false);
 	assert.equal(gate.steps.find((step) => step.run)?.run, "./sentry --${{ matrix.gate }}");
@@ -51,6 +51,7 @@ test("build, checks, tests and CodeQL run on pushes and PRs to TARGET without sk
 		"npm run test:scripts",
 		"npm run test --workspace packages/tui",
 		"--project @earendil-works/pi-coding-agent",
+		"--project @earendil-works/pi-schema",
 	]) {
 		assert.ok(sentry.includes(requirement), `missing ${requirement}`);
 	}

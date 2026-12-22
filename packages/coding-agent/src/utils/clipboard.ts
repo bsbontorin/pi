@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { getNativeClipboard } from "@earendil-works/pi-tui";
 import { runClipboardCommand } from "./clipboard-command.ts";
 
@@ -32,10 +33,27 @@ export async function readClipboardText(): Promise<string | null> {
 	}
 }
 
-/** Read file paths from the native clipboard when supported. */
+/** Read local file URLs from the Linux clipboard's text/uri-list format. */
 export async function readClipboardFilePaths(): Promise<string[] | null> {
-	const paths = await getNativeClipboard()?.getFilePaths?.();
-	return paths?.length ? paths : null;
+	const commands: [string, string[]][] = [];
+	if (process.env.WAYLAND_DISPLAY) commands.push(["wl-paste", ["--no-newline", "--type", "text/uri-list"]]);
+	if (process.env.DISPLAY) commands.push(["xclip", ["-selection", "clipboard", "-out", "-t", "text/uri-list"]]);
+	for (const [command, args] of commands) {
+		const bytes = await runClipboardCommand(command, args, { timeoutMs: 5000 });
+		if (bytes === undefined) continue;
+		const paths: string[] = [];
+		for (const line of bytes.toString("utf8").split(/\r?\n/)) {
+			if (!line || line.startsWith("#")) continue;
+			try {
+				const path = fileURLToPath(line);
+				if (!path.includes("\0")) paths.push(path);
+			} catch {
+				// Ignore malformed URLs, non-file URLs and remote file hosts.
+			}
+		}
+		return paths.length ? paths : null;
+	}
+	return null;
 }
 
 /** Copy text using Linux clipboard tools, or OSC 52 in a remote or headless terminal. */

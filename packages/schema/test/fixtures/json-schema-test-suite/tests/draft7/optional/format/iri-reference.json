@@ -50,7 +50,7 @@
             },
             {
                 "description": "an invalid IRI Reference",
-                "data": "\\\\WINDOWS\\filëßåré",
+                "data": "/tmp/filë ßåré",
                 "valid": false
             },
             {

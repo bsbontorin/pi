@@ -16,7 +16,7 @@ test("each build, check and test gate starts the matching CI container and entry
 		const capture = join(dir, "args");
 		writeFileSync(docker, '#!/bin/sh\nprintf "%s\\n" "$@" > "$SENTRY_TEST_ARGS"\n');
 		chmodSync(docker, 0o755);
-		for (const flag of ["--build", "--check", "--test-scripts", "--test-tui", "--test-agent", "--test-mcp"]) {
+		for (const flag of ["--build", "--check", "--test-scripts", "--test-tui", "--test-agent", "--test-mcp", "--test-schema"]) {
 			execFileSync(sentry, [flag], {
 				env: { ...process.env, PATH: `${dir}${delimiter}${process.env.PATH}`, SENTRY_TEST_ARGS: capture },
 			});

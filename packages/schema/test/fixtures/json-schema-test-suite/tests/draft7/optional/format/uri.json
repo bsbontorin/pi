@@ -110,7 +110,7 @@
             },
             {
                 "description": "an invalid URI",
-                "data": "\\\\WINDOWS\\fileshare",
+                "data": "/tmp/file name",
                 "valid": false
             },
             {

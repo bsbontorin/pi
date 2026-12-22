@@ -1,4 +1,4 @@
-// The official JSON-Schema-Test-Suite, drafts 2020-12 and 7: every test, including optional and format tests.
+// The vendored JSON-Schema-Test-Suite subset, drafts 2020-12 and 7, including optional and format tests.
 // A test listed in KNOWN_FAILURES must fail; when one starts passing, remove it from the list.
 
 import { describe, expect, it } from "vitest";

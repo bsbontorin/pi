@@ -53,7 +53,7 @@
             },
             {
                 "description": "an invalid URI Reference",
-                "data": "\\\\WINDOWS\\fileshare",
+                "data": "/tmp/file name",
                 "valid": false
             },
             {

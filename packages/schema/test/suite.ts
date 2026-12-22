@@ -41,7 +41,7 @@ export function suiteSchemas(): Record<string, JsonSchema> {
 	const schemas: Record<string, JsonSchema> = {};
 	const remotes = join(root, "remotes");
 	for (const path of jsonFiles(remotes)) {
-		schemas[`http://localhost:1234/${relative(remotes, path).replaceAll("\\", "/")}`] = readJson(path);
+		schemas[`http://localhost:1234/${relative(remotes, path)}`] = readJson(path);
 	}
 	const meta = join(fixtures, "meta-schemas");
 	schemas["http://json-schema.org/draft-07/schema"] = readJson(join(meta, "draft-07-schema.json"));

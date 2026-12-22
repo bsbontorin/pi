@@ -85,7 +85,7 @@
             },
             {
                 "description": "an invalid IRI",
-                "data": "\\\\WINDOWS\\filëßåré",
+                "data": "/tmp/filë ßåré",
                 "valid": false
             },
             {

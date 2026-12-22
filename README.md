@@ -19,6 +19,12 @@ Start `node /path/to/pi/packages/coding-agent/dist/bundle/cli.js` in the project
 on which you want to work. Using an AI model requires credentials and access to
 the selected provider.
 
+When refreshing dependencies, run `npm install --package-lock-only --ignore-scripts`
+followed by `node scripts/alpine-lock.mjs --write` and
+`node scripts/generate-coding-agent-install-lock.mjs`. The Alpine lock filter
+removes incompatible optional packages and their optional dependency edges; `npm ci`
+continues to verify and install the remaining locked packages.
+
 ## Pipeline
 
 Install Docker, start its daemon, then run from this checkout:
@@ -30,6 +36,7 @@ Install Docker, start its daemon, then run from this checkout:
 ./sentry --test-tui
 ./sentry --test-agent
 ./sentry --test-mcp
+./sentry --test-schema
 ```
 
 Each command invokes the same file and commands as its namesake GitHub Actions

@@ -9,10 +9,6 @@ export interface NativeClipboard {
 	getText(): Promise<string | null | undefined>;
 	/** Undefined means unavailable, null means no image; transfer failures reject. */
 	getImage(): Promise<Uint8Array | null | undefined>;
-	/** POSIX paths of file URLs on the clipboard. Undefined means unsupported, null means no files. */
-	getFilePaths?(): Promise<string[] | null | undefined>;
-	/** Linux uses command-line tools to retain clipboard ownership instead. */
-	setText?(text: string): Promise<void>;
 }
 
 type NativePlatformHelper = NativeClipboard;

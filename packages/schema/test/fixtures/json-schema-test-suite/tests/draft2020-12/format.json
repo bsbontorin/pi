@@ -610,7 +610,7 @@
             },
             {
                 "description": "invalid iri-reference string is only an annotation by default",
-                "data": "\\\\WINDOWS\\filëßåré",
+                "data": "/tmp/filë ßåré",
                 "valid": true
             }
         ]
@@ -698,7 +698,7 @@
             },
             {
                 "description": "invalid uri-reference string is only an annotation by default",
-                "data": "\\\\WINDOWS\\fileshare",
+                "data": "/tmp/file name",
                 "valid": true
             }
         ]

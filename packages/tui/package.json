@@ -8,8 +8,7 @@
 		"clean": "node ../../scripts/package-files.mjs clean dist",
 		"build": "tsc -p tsconfig.build.json",
 		"build:native:linux": "native/linux/build.sh",
-		"test": "node --test --test-reporter=dot --test-reporter-destination=stdout test/*.test.ts",
-		"prepublishOnly": "npm run clean && npm run build"
+		"test": "node --test --test-reporter=dot --test-reporter-destination=stdout test/*.test.ts"
 	},
 	"files": [
 		"dist/**/*",

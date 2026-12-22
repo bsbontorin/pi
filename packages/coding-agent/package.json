@@ -35,8 +35,7 @@
 		"copy-assets": "node ../../scripts/package-files.mjs copy \"src/modes/interactive/theme/*.json\" dist/modes/interactive/theme && node ../../scripts/package-files.mjs copy \"src/modes/interactive/assets/*.png\" dist/modes/interactive/assets && node ../../scripts/package-files.mjs copy src/core/export-html/template.html src/core/export-html/template.css src/core/export-html/template.js dist/core/export-html && node ../../scripts/package-files.mjs copy \"src/core/export-html/vendor/*.js\" dist/core/export-html/vendor",
 		"test": "vitest --run && vitest --run --config vitest.isolated.config.ts",
 		"generate:schemas": "node --import ./src/experimental/source-resolver.ts scripts/generate-schemas.ts",
-		"generate:references": "node --import ./src/experimental/source-resolver.ts scripts/generate-references.ts",
-		"prepublishOnly": "npm run clean && npm run build"
+		"generate:references": "node --import ./src/experimental/source-resolver.ts scripts/generate-references.ts"
 	},
 	"dependencies": {
 		"@earendil-works/pi-agent-core": "1.10.0",

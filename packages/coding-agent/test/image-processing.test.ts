@@ -78,6 +78,12 @@ function jpegWithXmpBeforeOrientation(): string {
 }
 
 describe("convertToPng", () => {
+	it("loads the Node Photon module and reuses its promise", async () => {
+		const loading = loadPhoton();
+		expect(loadPhoton()).toBe(loading);
+		expect(await loading).not.toBeNull();
+	});
+
 	it("should return original data for PNG input", async () => {
 		const result = await convertToPng(TINY_PNG, "image/png");
 		expect(result).not.toBeNull();

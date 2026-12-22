@@ -4,6 +4,7 @@ import { describe, expect, test } from "vitest";
 interface CodingAgentPackageJson {
 	bin: { pi: string };
 	main: string;
+	scripts: Record<string, string>;
 	exports: {
 		".": { import: string; types: string };
 		"./rpc-entry": { import: string };
@@ -20,5 +21,10 @@ describe("package distribution entrypoints", () => {
 		expect(packageJson.main).toBe("./dist/index.js");
 		expect(packageJson.exports["."].import).toBe("./dist/index.js");
 		expect(packageJson.exports["./rpc-entry"].import).toBe("./dist/bundle/rpc-entry.js");
+	});
+
+	test("does not expose the standalone Bun build", () => {
+		expect(packageJson.scripts["build:binary"]).toBeUndefined();
+		expect(packageJson.scripts["copy-binary-assets"]).toBeUndefined();
 	});
 });

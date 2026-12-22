@@ -554,8 +554,7 @@ Content`,
 				const agentSkillsDir = join(agentDir, "skills");
 				const agentsSkillsDir = join(tempDir, ".agents", "skills");
 				mkdirSync(agentsSkillsDir, { recursive: true });
-				// Use junction on Windows to avoid EPERM when symlink privileges are unavailable.
-				const directoryLinkType = process.platform === "win32" ? "junction" : "dir";
+				const directoryLinkType = "dir";
 				symlinkSync(agentsSkillsDir, agentSkillsDir, directoryLinkType);
 
 				const skillPath = join(agentsSkillsDir, "foo", "SKILL.md");
@@ -1593,9 +1592,7 @@ Content`,
 			expect(pathEndsWith(installPath, "node_modules/left-pad")).toBe(true);
 			expect(relative(tempRoot, installPath).startsWith("..")).toBe(false);
 			expect(installPath.startsWith(join(tmpdir(), "pi-extensions"))).toBe(false);
-			if (process.platform !== "win32") {
-				expect(statSync(tempRoot).mode & 0o777).toBe(0o700);
-			}
+			expect(statSync(tempRoot).mode & 0o777).toBe(0o700);
 		});
 	});
 
@@ -1999,11 +1996,7 @@ Content`,
 				join(linkedPluginSource, "skills", "linked-skill", "SKILL.md"),
 				"---\nname: linked-skill\ndescription: Linked\n---\n",
 			);
-			symlinkSync(
-				linkedPluginSource,
-				join(pkgDir, "plugins", "linked"),
-				process.platform === "win32" ? "junction" : "dir",
-			);
+			symlinkSync(linkedPluginSource, join(pkgDir, "plugins", "linked"), "dir");
 			writeFileSync(
 				join(pkgDir, "package.json"),
 				JSON.stringify({
@@ -2619,29 +2612,26 @@ export default function(api) { api.registerTool({ name: "test", description: "te
 			expect(Date.now() - started).toBeLessThan(3000);
 		});
 
-		it.skipIf(process.platform === "win32")(
-			"stops git and ssh from prompting and names the fix when git could not ask for credentials",
-			async () => {
-				const binDir = join(tempDir, "bin");
-				mkdirSync(binDir, { recursive: true });
-				const fakeGit = join(binDir, "git");
-				writeFileSync(
-					fakeGit,
-					'#!/bin/sh\necho "prompt=$GIT_TERMINAL_PROMPT ssh=$GIT_SSH_COMMAND"\necho "fatal: could not read Username for \'https://example.com\': terminal prompts disabled" >&2\nexit 128\n',
-				);
-				chmodSync(fakeGit, 0o755);
-				vi.stubEnv("PATH", `${binDir}:${process.env.PATH ?? ""}`);
-				vi.stubEnv("GIT_SSH_COMMAND", undefined);
+		it("stops git and ssh from prompting and names the fix when git could not ask for credentials", async () => {
+			const binDir = join(tempDir, "bin");
+			mkdirSync(binDir, { recursive: true });
+			const fakeGit = join(binDir, "git");
+			writeFileSync(
+				fakeGit,
+				'#!/bin/sh\necho "prompt=$GIT_TERMINAL_PROMPT ssh=$GIT_SSH_COMMAND"\necho "fatal: could not read Username for \'https://example.com\': terminal prompts disabled" >&2\nexit 128\n',
+			);
+			chmodSync(fakeGit, 0o755);
+			vi.stubEnv("PATH", `${binDir}:${process.env.PATH ?? ""}`);
+			vi.stubEnv("GIT_SSH_COMMAND", undefined);
 
-				const error = await createCapturingManager()
-					.runCommand("git", ["clone", "https://example.com/private.git"])
-					.catch((caught: Error) => caught);
+			const error = await createCapturingManager()
+				.runCommand("git", ["clone", "https://example.com/private.git"])
+				.catch((caught: Error) => caught);
 
-				expect(error).toBeInstanceOf(Error);
-				expect((error as Error).message).toContain("prompt=0 ssh=ssh -o BatchMode=yes");
-				expect((error as Error).message).toContain("Set up a git credential helper or an ssh agent");
-			},
-		);
+			expect(error).toBeInstanceOf(Error);
+			expect((error as Error).message).toContain("prompt=0 ssh=ssh -o BatchMode=yes");
+			expect((error as Error).message).toContain("Set up a git credential helper or an ssh agent");
+		});
 
 		it("announces a package that resolve() installs", async () => {
 			settingsManager.setProjectPackages(["npm:new-package"]);
@@ -3235,30 +3225,27 @@ export default function(api) { api.registerTool({ name: "test", description: "te
 		});
 
 		// https://github.com/earendil-works/pi/issues/8417
-		it.skipIf(process.platform === "win32")(
-			"stops ssh from prompting for a passphrase while checking git packages for updates",
-			async () => {
-				const parsed = (packageManager as any).parseSource("git:github.com/example/repo");
-				mkdirSync((packageManager as any).getGitInstallPath(parsed, "project") as string, { recursive: true });
-				settingsManager.setProjectPackages(["git:github.com/example/repo"]);
+		it("stops ssh from prompting for a passphrase while checking git packages for updates", async () => {
+			const parsed = (packageManager as any).parseSource("git:github.com/example/repo");
+			mkdirSync((packageManager as any).getGitInstallPath(parsed, "project") as string, { recursive: true });
+			settingsManager.setProjectPackages(["git:github.com/example/repo"]);
 
-				const binDir = join(tempDir, "bin");
-				const envLog = join(tempDir, "ls-remote-env");
-				mkdirSync(binDir, { recursive: true });
-				writeFileSync(
-					join(binDir, "git"),
-					`#!/bin/sh\ncase "$1" in\n  ls-remote) echo "prompt=$GIT_TERMINAL_PROMPT ssh=$GIT_SSH_COMMAND" > "${envLog}"; printf '%s\\tHEAD\\n' ${"b".repeat(40)} ;;\n  rev-parse) [ "$2" = HEAD ] && echo ${"a".repeat(40)} || exit 128 ;;\nesac\n`,
-				);
-				chmodSync(join(binDir, "git"), 0o755);
-				vi.stubEnv("PATH", `${binDir}:${process.env.PATH ?? ""}`);
-				vi.stubEnv("GIT_SSH_COMMAND", undefined);
+			const binDir = join(tempDir, "bin");
+			const envLog = join(tempDir, "ls-remote-env");
+			mkdirSync(binDir, { recursive: true });
+			writeFileSync(
+				join(binDir, "git"),
+				`#!/bin/sh\ncase "$1" in\n  ls-remote) echo "prompt=$GIT_TERMINAL_PROMPT ssh=$GIT_SSH_COMMAND" > "${envLog}"; printf '%s\\tHEAD\\n' ${"b".repeat(40)} ;;\n  rev-parse) [ "$2" = HEAD ] && echo ${"a".repeat(40)} || exit 128 ;;\nesac\n`,
+			);
+			chmodSync(join(binDir, "git"), 0o755);
+			vi.stubEnv("PATH", `${binDir}:${process.env.PATH ?? ""}`);
+			vi.stubEnv("GIT_SSH_COMMAND", undefined);
 
-				const updates = await packageManager.checkForAvailableUpdates();
+			const updates = await packageManager.checkForAvailableUpdates();
 
-				expect(updates.map((update) => update.source)).toEqual(["git:github.com/example/repo"]);
-				expect(readFileSync(envLog, "utf-8").trim()).toBe("prompt=0 ssh=ssh -o BatchMode=yes");
-			},
-		);
+			expect(updates.map((update) => update.source)).toEqual(["git:github.com/example/repo"]);
+			expect(readFileSync(envLog, "utf-8").trim()).toBe("prompt=0 ssh=ssh -o BatchMode=yes");
+		});
 
 		it("should skip pinned packages when checking for updates", async () => {
 			const installedNpmPath = join(tempDir, ".pi", "npm", "node_modules", "example");

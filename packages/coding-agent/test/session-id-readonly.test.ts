@@ -32,9 +32,7 @@ afterEach(() => {
 });
 
 function createTempDir(): string {
-	// realpath: on macOS tmpdir() is a symlink (/var -> /private/var), but the
-	// spawned CLI sees the physical path via process.cwd(). Session cwd
-	// filtering compares paths textually, so the fixture must use physical paths.
+	// Session filtering compares cwd textually, so resolve any temporary-directory symlinks.
 	const dir = realpathSync(mkdtempSync(join(tmpdir(), "pi-session-id-readonly-")));
 	tempDirs.push(dir);
 	return dir;

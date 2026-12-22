@@ -635,8 +635,7 @@ describe("RPC shutdown triggers", () => {
 		}
 	});
 
-	// On Windows, dispose() kills a running `bash` command with an asynchronous taskkill, which lost the
-	// race with process.exit and left the command's processes running.
+	// Tracked shell trees must be killed before the process exits.
 	it("kills tracked shell trees after dispose on stdin EOF", async () => {
 		vi.mocked(killTrackedDetachedChildren).mockClear();
 		const { runtimeHost, exitSpy, finishDispose, cleanup } = await startWithSlowDispose();

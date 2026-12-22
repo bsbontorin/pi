@@ -42,7 +42,7 @@ function requireDocumentationPath(value: unknown, location: string): string {
 	const normalizedPath = posix.normalize(path);
 	const escapesDocsRoot = normalizedPath === ".." || normalizedPath.startsWith("../");
 	const hasUrlSyntax = path.includes("?") || path.includes("#");
-	const hasWindowsSyntax = path.includes("\\") || /^[a-z]:/i.test(path);
+	const hasInvalidPathSyntax = path.includes("\\") || /^[a-z]:/i.test(path);
 
 	if (
 		path !== path.trim() ||
@@ -50,7 +50,7 @@ function requireDocumentationPath(value: unknown, location: string): string {
 		posix.isAbsolute(path) ||
 		escapesDocsRoot ||
 		hasUrlSyntax ||
-		hasWindowsSyntax ||
+		hasInvalidPathSyntax ||
 		!path.endsWith(".md")
 	) {
 		throw new Error(`${location} must be a relative normalized .md path`);

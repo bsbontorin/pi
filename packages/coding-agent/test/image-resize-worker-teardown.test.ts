@@ -11,10 +11,7 @@ describe("image resize worker teardown", () => {
 		vi.restoreAllMocks();
 	});
 
-	// Issue #10695: the resize wrapper did not await terminate(), so serial image reads
-	// could start a new worker while the previous one was still shutting down, which
-	// aborted the process on macOS with Node 24. resizeImage must not resolve while a
-	// worker it started is still terminating.
+	// Issue #10695: serial image reads must not overlap with a previous worker's termination.
 	it("does not resolve until the resize worker has finished terminating", async () => {
 		const originalTerminate = Worker.prototype.terminate;
 		let pendingTerminations = 0;

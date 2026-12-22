@@ -66,10 +66,8 @@ test("executable adds executable bits without removing existing permissions", (t
 	for (const name of ["cli.js", "rpc.js"]) writeFileSync(join(directory, name), "entry", { mode: 0o640 });
 	const mode = statSync(join(directory, "cli.js")).mode;
 	assert.equal(run(directory, "executable", "cli.js", "rpc.js").status, 0);
-	if (process.platform !== "win32") {
-		assert.equal(statSync(join(directory, "cli.js")).mode & 0o777, (mode | 0o111) & 0o777);
-		assert.equal(statSync(join(directory, "rpc.js")).mode & 0o111, 0o111);
-	}
+	assert.equal(statSync(join(directory, "cli.js")).mode & 0o777, (mode | 0o111) & 0o777);
+	assert.equal(statSync(join(directory, "rpc.js")).mode & 0o111, 0o111);
 });
 
 test("invalid commands and missing arguments fail", (t) => {

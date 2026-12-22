@@ -190,7 +190,7 @@ export function createGrepToolDefinition(
 							if (isDirectory) {
 								const relative = path.relative(searchPath, path.resolve(searchPath, filePath));
 								if (relative && !relative.startsWith("..")) {
-									return relative.replace(/\\/g, "/");
+									return relative;
 								}
 							}
 							return path.basename(filePath);

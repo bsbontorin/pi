@@ -594,37 +594,29 @@ describe("Coding Agent Tools", () => {
 		});
 
 		// Regression tests for https://github.com/earendil-works/pi/issues/9577
-		it.skipIf(process.platform === "win32")(
-			"should map signal-killed commands to 128 plus the signal number",
-			async () => {
-				const operations = createLocalBashOperations();
-				for (const { signal, exitCode } of [
-					{ signal: "KILL", exitCode: 137 },
-					{ signal: "TERM", exitCode: 143 },
-				]) {
-					const result = await operations.exec(`kill -${signal} $$`, testDir, { onData: () => {} });
-					expect(result.exitCode).toBe(exitCode);
-				}
-			},
-		);
+		it("should map signal-killed commands to 128 plus the signal number", async () => {
+			const operations = createLocalBashOperations();
+			for (const { signal, exitCode } of [
+				{ signal: "KILL", exitCode: 137 },
+				{ signal: "TERM", exitCode: 143 },
+			]) {
+				const result = await operations.exec(`kill -${signal} $$`, testDir, { onData: () => {} });
+				expect(result.exitCode).toBe(exitCode);
+			}
+		});
 
-		it.skipIf(process.platform === "win32")(
-			"should report signal-killed commands as errors while preserving partial output",
-			async () => {
-				for (const { signal, exitCode } of [
-					{ signal: "KILL", exitCode: 137 },
-					{ signal: "TERM", exitCode: 143 },
-				]) {
-					const result = await bashTool.execute(`test-call-signal-${signal}`, {
-						command: `printf 'before-kill\\n'; kill -${signal} $$`,
-					});
-					expect(result.isError).toBe(true);
-					expect(getTextOutput(result)).toMatch(
-						new RegExp(`before-kill\\s+Command exited with code ${exitCode}$`),
-					);
-				}
-			},
-		);
+		it("should report signal-killed commands as errors while preserving partial output", async () => {
+			for (const { signal, exitCode } of [
+				{ signal: "KILL", exitCode: 137 },
+				{ signal: "TERM", exitCode: 143 },
+			]) {
+				const result = await bashTool.execute(`test-call-signal-${signal}`, {
+					command: `printf 'before-kill\\n'; kill -${signal} $$`,
+				});
+				expect(result.isError).toBe(true);
+				expect(getTextOutput(result)).toMatch(new RegExp(`before-kill\\s+Command exited with code ${exitCode}$`));
+			}
+		});
 
 		it("should reject a null exit code from custom operations", async () => {
 			const operations: BashOperations = {
@@ -952,6 +944,12 @@ describe("Coding Agent Tools", () => {
 	});
 
 	describe("grep tool", () => {
+		it("preserves literal backslashes in relative filenames", async () => {
+			writeFileSync(join(testDir, "a\\b.txt"), "needle\n");
+			const result = await grepTool.execute("test-grep-backslash", { pattern: "needle", path: testDir });
+			expect(getTextOutput(result)).toContain("a\\b.txt:1: needle");
+		});
+
 		it("should include filename when searching a single file", async () => {
 			const testFile = join(testDir, "example.txt");
 			writeFileSync(testFile, "first line\nmatch line\nlast line");
@@ -1425,8 +1423,7 @@ describe("Coding Agent Tools", () => {
 	});
 });
 
-// A name holding a Unicode space is read, edited and written as written; a plain space typed for a macOS
-// screenshot's U+202F still finds the file
+// Preserve Unicode spaces as written and resolve plain-space input to a U+202F filename.
 describe("tool paths with Unicode spaces", () => {
 	const cjk = "会議\u3000メモ.md";
 	const screenshot = "Screenshot 2024-01-01 at 10.00.00\u202FAM.txt";
@@ -1472,7 +1469,7 @@ describe("tool paths with Unicode spaces", () => {
 		expect(existsSync(join(testDir, "my notes.md"))).toBe(false);
 	});
 
-	it("edits a macOS screenshot name typed with a plain space, and writes that spelling as a new file", async () => {
+	it("edits a screenshot name typed with a plain space, and writes that spelling as a new file", async () => {
 		writeFileSync(join(testDir, screenshot), "before: shot");
 		const ctx = fakeCtx(testDir);
 		const plain = screenshot.replace("\u202F", " ");
@@ -1743,18 +1740,15 @@ describe("tool paths with Unicode spaces", () => {
 			["Q\tA\u3000B.md", "QA\u3000B.md"],
 			["Q#A\u3000B.md", "Q/A\u3000B.md"],
 		]) {
-			it.skipIf(process.platform === "win32")(
-				`edits only the plain-space spelling of ${JSON.stringify(given)}`,
-				async () => {
-					const expected = join(testDir, given.replace("\u3000", " "));
-					const sibling = join(testDir, wrong);
-					mkdirSync(dirname(sibling), { recursive: true });
-					writeFileSync(expected, "before");
-					writeFileSync(sibling, "before");
-					await edit(pathToFileURL(join(testDir, given)).href);
-					expect([readFileSync(expected, "utf-8"), readFileSync(sibling, "utf-8")]).toEqual(["after", "before"]);
-				},
-			);
+			it(`edits only the plain-space spelling of ${JSON.stringify(given)}`, async () => {
+				const expected = join(testDir, given.replace("\u3000", " "));
+				const sibling = join(testDir, wrong);
+				mkdirSync(dirname(sibling), { recursive: true });
+				writeFileSync(expected, "before");
+				writeFileSync(sibling, "before");
+				await edit(pathToFileURL(join(testDir, given)).href);
+				expect([readFileSync(expected, "utf-8"), readFileSync(sibling, "utf-8")]).toEqual(["after", "before"]);
+			});
 		}
 
 		for (const name of ["100%.md", "100%\u3000done.md"]) {
@@ -1766,7 +1760,7 @@ describe("tool paths with Unicode spaces", () => {
 		}
 	});
 
-	it("reads a macOS screenshot through a file URL typed with a plain space", async () => {
+	it("reads a screenshot through a file URL typed with a plain space", async () => {
 		writeFileSync(join(testDir, "10\u202FAM.txt"), "needle");
 		const url = pathToFileURL(join(testDir, "10 AM.txt")).href;
 		const result = await createReadToolDefinition(testDir).execute(

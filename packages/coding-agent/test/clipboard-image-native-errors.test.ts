@@ -20,7 +20,6 @@ vi.mock("../src/utils/clipboard-command.ts", () => ({ runClipboardCommand: vi.fn
 afterEach(() => vi.unstubAllEnvs());
 
 test("native image errors abort paste without reading text or changing the editor", async () => {
-	vi.stubEnv("TERMUX_VERSION", "");
 	const context = {
 		editor: { insertTextAtCursor: vi.fn() },
 		showError: vi.fn(),

@@ -69,8 +69,7 @@ export default function () {
 
 		const topLevel = join(root, "node_modules", "@test");
 		mkdirSync(topLevel, { recursive: true });
-		// Junctions (win32) require an absolute target; pnpm's own relative
-		// link targets are equivalent here since the store path is absolute.
+		// The symlink resolves to the extension in the package store.
 		symlinkSync(join(storePkgDir, "ext"), join(topLevel, "ext"), DIRECTORY_LINK_TYPE);
 
 		const entry = join(topLevel, "ext", "index.ts");

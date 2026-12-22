@@ -10,27 +10,22 @@ const tokenStartRegex = new RegExp(`${autocompleteBoundaryRegex.source}$`, "u");
 // Opening wrappers that may precede a path in prose, mapped to their closing counterpart.
 const PATH_WRAPPERS: Record<string, string> = { "(": ")", "[": "]", "{": "}", "<": ">", "`": "`" };
 
-function toDisplayPath(value: string): string {
-	return value.replace(/\\/g, "/");
-}
-
 function escapeRegex(value: string): string {
 	return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 function buildFdPathQuery(query: string): string {
-	const normalized = toDisplayPath(query);
-	if (!normalized.includes("/")) {
-		return escapeRegex(normalized);
+	if (!query.includes("/")) {
+		return escapeRegex(query);
 	}
 
-	const hasTrailingSeparator = normalized.endsWith("/");
-	const trimmed = normalized.replace(/^\/+|\/+$/g, "");
+	const hasTrailingSeparator = query.endsWith("/");
+	const trimmed = query.replace(/^\/+|\/+$/g, "");
 	if (!trimmed) {
-		return normalized;
+		return query;
 	}
 
-	const separatorPattern = "[\\\\/]";
+	const separatorPattern = "/";
 	const segments = trimmed
 		.split("/")
 		.filter(Boolean)
@@ -188,7 +183,7 @@ async function walkDirectoryWithFd(
 		args.push("--max-depth", String(maxDepth));
 	}
 
-	if (toDisplayPath(query).includes("/")) {
+	if (query.includes("/")) {
 		args.push("--full-path");
 	}
 
@@ -240,7 +235,7 @@ async function walkDirectoryWithFd(
 
 			for (const line of lines) {
 				// fd prefixes paths that start with "-" with "./" (e.g. "./-config.ts") so they are not read as options.
-				const displayLine = toDisplayPath(line).replace(/^\.\//, "");
+				const displayLine = line.replace(/^\.\//, "");
 				const hasTrailingSeparator = displayLine.endsWith("/");
 				const normalizedPath = hasTrailingSeparator ? displayLine.slice(0, -1) : displayLine;
 				if (normalizedPath === ".git" || normalizedPath.startsWith(".git/") || normalizedPath.includes("/.git/")) {
@@ -577,14 +572,13 @@ export class CombinedAutocompleteProvider implements AutocompleteProvider {
 	}
 
 	private resolveScopedFuzzyQuery(rawQuery: string): { baseDir: string; query: string; displayBase: string } | null {
-		const normalizedQuery = toDisplayPath(rawQuery);
-		const slashIndex = normalizedQuery.lastIndexOf("/");
+		const slashIndex = rawQuery.lastIndexOf("/");
 		if (slashIndex === -1) {
 			return null;
 		}
 
-		const displayBase = normalizedQuery.slice(0, slashIndex + 1);
-		const query = normalizedQuery.slice(slashIndex + 1);
+		const displayBase = rawQuery.slice(0, slashIndex + 1);
+		const query = rawQuery.slice(slashIndex + 1);
 
 		let baseDir: string;
 		if (displayBase.startsWith("~/")) {
@@ -607,11 +601,10 @@ export class CombinedAutocompleteProvider implements AutocompleteProvider {
 	}
 
 	private scopedPathForDisplay(displayBase: string, relativePath: string): string {
-		const normalizedRelativePath = toDisplayPath(relativePath);
 		if (displayBase === "/") {
-			return `/${normalizedRelativePath}`;
+			return `/${relativePath}`;
 		}
-		return `${toDisplayPath(displayBase)}${normalizedRelativePath}`;
+		return `${displayBase}${relativePath}`;
 	}
 
 	// Get file/directory suggestions for a given path prefix
@@ -720,7 +713,6 @@ export class CombinedAutocompleteProvider implements AutocompleteProvider {
 					}
 				}
 
-				relativePath = toDisplayPath(relativePath);
 				const pathValue = isDirectory ? `${relativePath}/` : relativePath;
 				const value = buildCompletionValue(pathValue, {
 					isDirectory,
@@ -826,8 +818,8 @@ export class CombinedAutocompleteProvider implements AutocompleteProvider {
 				const scoreDiff = b.score - a.score;
 				if (scoreDiff !== 0) return scoreDiff;
 
-				const aDepth = toDisplayPath(a.path).split("/").filter(Boolean).length;
-				const bDepth = toDisplayPath(b.path).split("/").filter(Boolean).length;
+				const aDepth = a.path.split("/").filter(Boolean).length;
+				const bDepth = b.path.split("/").filter(Boolean).length;
 				const depthDiff = aDepth - bDepth;
 				if (depthDiff !== 0) return depthDiff;
 

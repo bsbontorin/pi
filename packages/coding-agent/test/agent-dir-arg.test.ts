@@ -54,7 +54,7 @@ async function runNode(scriptPath: string, args: string[], cwd: string): Promise
 }
 
 function createTempDir(): string {
-	// Real path: the child's process.cwd() resolves symlinks such as macOS's /var -> /private/var.
+	// The child's process.cwd() resolves symlinks.
 	const dir = realpathSync(mkdtempSync(join(tmpdir(), "pi-agent-dir-arg-")));
 	tempDirs.push(dir);
 	return dir;

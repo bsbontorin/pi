@@ -35,7 +35,7 @@ describe("CustomEditor prompt history keybindings", () => {
 
 describe("CustomEditor selection page keybindings", () => {
 	it("pages an open autocomplete menu before pasting an image with the same key (#7629)", async () => {
-		// Bind both explicitly: the paste default is Alt+V on Windows and WSL.
+		// Bind both explicitly so this test does not depend on defaults.
 		const keybindings = new KeybindingsManager({
 			"tui.select.pageDown": "ctrl+v",
 			"app.clipboard.pasteImage": "ctrl+v",

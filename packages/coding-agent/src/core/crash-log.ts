@@ -48,22 +48,19 @@ function writeCrashLog(records: readonly CrashRecord[], path: string): void {
 type ExtensionStackMetadata = Pick<Extension, "path" | "resolvedPath" | "sourceInfo">;
 
 function normalizeStackPath(value: string): string {
-	return value.replace(/\\/g, "/").replace(/\/+$/u, "");
+	return value.replace(/\/+$/u, "");
 }
 
 function stackContainsPath(stack: string, targetPath: string, includeDescendants: boolean): boolean {
 	const target = normalizeStackPath(targetPath);
 	if (!target || isSyntheticPath(target)) return false;
-	const caseInsensitive = /^[a-z]:\//iu.test(target);
-	const haystack = caseInsensitive ? stack.toLowerCase() : stack;
-	const needle = caseInsensitive ? target.toLowerCase() : target;
-	if (includeDescendants) return haystack.includes(`${needle}/`);
+	if (includeDescendants) return stack.includes(`${target}/`);
 
-	let index = haystack.indexOf(needle);
+	let index = stack.indexOf(target);
 	while (index !== -1) {
-		const next = haystack[index + needle.length];
+		const next = stack[index + target.length];
 		if (next === undefined || next === ":" || next === ")" || /\s/u.test(next)) return true;
-		index = haystack.indexOf(needle, index + needle.length);
+		index = stack.indexOf(target, index + target.length);
 	}
 	return false;
 }
@@ -85,8 +82,7 @@ export function findExtensionStackMatches(
 				return line;
 			}
 		})
-		.join("\n")
-		.replace(/\\/g, "/");
+		.join("\n");
 	const matches: string[] = [];
 	const seen = new Set<string>();
 

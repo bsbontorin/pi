@@ -114,14 +114,8 @@ describe("path-utils", () => {
 			expect(result).toBe(join(tempDir, fileName));
 		});
 
-		it("should handle NFC vs NFD Unicode normalization (macOS filenames with accents)", () => {
-			// macOS stores filenames in NFD (decomposed) form:
-			//   é = e + combining acute accent (U+0301)
-			// Users typically type in NFC (composed) form:
-			//   é = single character (U+00E9)
-			//
-			// Note: macOS APFS normalizes Unicode automatically, so both paths work.
-			// This test verifies the NFD variant fallback works on systems that don't.
+		it("should resolve NFC input to a filename stored as NFD", () => {
+			// Linux can store composed and decomposed Unicode names as distinct filenames.
 
 			// NFD: e (U+0065) + combining acute accent (U+0301)
 			const nfdFileName = "file\u0065\u0301.txt";
@@ -142,19 +136,14 @@ describe("path-utils", () => {
 			expect(result).toMatch(/file.+\.txt$/);
 		});
 
-		it("should handle curly quotes vs straight quotes (macOS filenames)", () => {
-			// macOS uses curly apostrophe (U+2019) in screenshot filenames:
-			//   Capture d'écran (U+2019)
-			// Users typically type straight apostrophe (U+0027):
-			//   Capture d'ecran (U+0027)
-
+		it("should handle curly quotes vs straight quotes in filenames", () => {
 			const curlyQuoteName = "Capture d\u2019cran.txt"; // U+2019 right single quotation mark
 			const straightQuoteName = "Capture d'cran.txt"; // U+0027 apostrophe
 
 			// Verify they are different
 			expect(curlyQuoteName).not.toBe(straightQuoteName);
 
-			// Create file with curly quote name (simulating macOS behavior)
+			// Create a filename with a curly quote.
 			writeFileSync(join(tempDir, curlyQuoteName), "content");
 
 			// User provides straight quote path - should find the curly quote file
@@ -162,16 +151,14 @@ describe("path-utils", () => {
 			expect(result).toBe(join(tempDir, curlyQuoteName));
 		});
 
-		it("should handle combined NFC + curly quote (French macOS screenshots)", () => {
-			// Full macOS screenshot filename: "Capture d'écran" with NFD é and curly quote
-			// Note: macOS APFS normalizes NFD to NFC, so the actual file on disk uses NFC
-			const nfcCurlyName = "Capture d\u2019\u00e9cran.txt"; // NFC + curly quote (how APFS stores it)
+		it("should handle combined NFC and curly quotes", () => {
+			const nfcCurlyName = "Capture d\u2019\u00e9cran.txt"; // NFC + curly quote
 			const nfcStraightName = "Capture d'\u00e9cran.txt"; // NFC + straight quote (user input)
 
 			// Verify they are different
 			expect(nfcCurlyName).not.toBe(nfcStraightName);
 
-			// Create file with macOS-style name (curly quote)
+			// Create a filename with a curly quote.
 			writeFileSync(join(tempDir, nfcCurlyName), "content");
 
 			// User provides straight quote path - should find the curly quote file
@@ -179,19 +166,11 @@ describe("path-utils", () => {
 			expect(result).toBe(join(tempDir, nfcCurlyName));
 		});
 
-		it("should handle macOS screenshot AM/PM variant with narrow no-break space", () => {
-			// macOS uses narrow no-break space (U+202F) before AM/PM in screenshot names
-			const macosName = "Screenshot 2024-01-01 at 10.00.00\u202FAM.png"; // U+202F
-			const userName = "Screenshot 2024-01-01 at 10.00.00 AM.png"; // regular space
-
-			// Create file with macOS-style name
-			writeFileSync(join(tempDir, macosName), "content");
-
-			// User provides regular space path
-			const result = resolveReadPath(userName, tempDir);
-
-			// The narrow no-break space variant before AM/PM finds it
-			expect(result).toBe(join(tempDir, macosName));
+		it("should handle AM/PM filenames with narrow no-break space", () => {
+			const narrowName = "Screenshot 2024-01-01 at 10.00.00\u202FAM.png";
+			const userName = "Screenshot 2024-01-01 at 10.00.00 AM.png";
+			writeFileSync(join(tempDir, narrowName), "content");
+			expect(resolveReadPath(userName, tempDir)).toBe(join(tempDir, narrowName));
 		});
 
 		// The path as written comes first, the space-normalized one only as a fallback
@@ -241,19 +220,11 @@ describe("path-utils", () => {
 			expect(asked).toEqual([join(tempDir, "my\u00A0notes.md"), plain]);
 		});
 
-		it("should handle macOS screenshot lowercase am/pm variant (en_AU locale)", () => {
-			// Some locales like en_AU use lowercase am/pm in screenshot names
-			const macosName = "Screenshot 2024-01-01 at 10.00.00\u202Fam.png"; // U+202F + lowercase
-			const userName = "Screenshot 2024-01-01 at 10.00.00 am.png"; // regular space + lowercase
-
-			// Create file with macOS-style name
-			writeFileSync(join(tempDir, macosName), "content");
-
-			// User provides regular space path
-			const result = resolveReadPath(userName, tempDir);
-
-			// The AM/PM variant matches case-insensitively
-			expect(result).toBe(join(tempDir, macosName));
+		it("should handle lowercase am/pm with narrow no-break space", () => {
+			const narrowName = "Screenshot 2024-01-01 at 10.00.00\u202Fam.png";
+			const userName = "Screenshot 2024-01-01 at 10.00.00 am.png";
+			writeFileSync(join(tempDir, narrowName), "content");
+			expect(resolveReadPath(userName, tempDir)).toBe(join(tempDir, narrowName));
 		});
 	});
 

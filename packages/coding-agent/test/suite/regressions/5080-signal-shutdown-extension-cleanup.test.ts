@@ -193,11 +193,9 @@ describe("InteractiveMode.shutdown ordering (#5080)", () => {
 
 // Regression for the `read EIO` crash reports (crash_tty_read_eio) and #12317.
 //
-// When the terminal goes away, stdin reads and setRawMode fail with EIO (pi is
-// left in an orphaned background process group) or ENOTTY (macOS revoked the
-// tty), and writes fail with EIO or EPIPE. On Windows a dead console host sends
-// no signal at all: every write fails with EPIPE. Node emits these as `error`
-// events on the std streams. pi must then shut down like a hangup: let
+// When the terminal goes away, reads and writes can fail with EIO, ENOTTY or
+// EPIPE. Node emits these as `error` events on the std streams. pi must then
+// shut down like a hangup: let
 // extensions clean up (session_shutdown) without writing to the terminal, then
 // exit with 129. The error is recorded as a lost terminal, not a crash, so the
 // next start says why pi disappeared without asking for /bug.
@@ -273,7 +271,6 @@ describe("lost terminal", () => {
 		["stdin", process.stdin, "setRawMode EIO", "EIO"],
 		["stdin", process.stdin, "setRawMode ENOTTY", "ENOTTY"],
 		["stdout", process.stdout, "write EIO", "EIO"],
-		// Windows: the console host exited (#12317).
 		["stdout", process.stdout, "write EPIPE", "EPIPE"],
 	])(
 		"%s %s records a lost terminal, runs session cleanup, then exits with 129",

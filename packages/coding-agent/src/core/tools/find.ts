@@ -9,17 +9,10 @@ import { findRenderers } from "./renderers/find.ts";
 import { type TypeBoxAgentTool, wrapToolDefinition } from "./tool-definition-wrapper.ts";
 import { DEFAULT_MAX_BYTES, formatSize, type TruncationResult, truncateHead } from "./truncate.ts";
 
-/** Relativize a find result against the search root and normalize it to posix separators. */
-export function relativizeFindResultPath(
-	resultPath: string,
-	searchPath: string,
-	pathModule: path.PlatformPath = path,
-): string {
-	const hadTrailingSeparator =
-		resultPath.endsWith(pathModule.sep) || (pathModule.sep === "\\" && resultPath.endsWith("/"));
-	const relativePath = pathModule.isAbsolute(resultPath) ? pathModule.relative(searchPath, resultPath) : resultPath;
-	const posixPath = relativePath.split(pathModule.sep).join("/");
-	return hadTrailingSeparator && !posixPath.endsWith("/") ? `${posixPath}/` : posixPath;
+/** Relativize a find result against the search root while preserving directory markers. */
+export function relativizeFindResultPath(resultPath: string, searchPath: string): string {
+	const relativePath = path.isAbsolute(resultPath) ? path.relative(searchPath, resultPath) : resultPath;
+	return resultPath.endsWith("/") && !relativePath.endsWith("/") ? `${relativePath}/` : relativePath;
 }
 
 const findSchema = Type.Object({

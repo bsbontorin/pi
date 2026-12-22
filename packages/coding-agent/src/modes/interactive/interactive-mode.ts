@@ -1651,14 +1651,12 @@ export class InteractiveMode {
 	 * Get a short path relative to the package root for display.
 	 */
 	private getShortPath(fullPath: string, sourceInfo?: SourceInfo): string {
-		const normalizedFullPath = fullPath.replace(/\\/g, "/");
 		const baseDir = sourceInfo?.baseDir;
 		if (baseDir && this.isPackageSource(sourceInfo)) {
-			const normalizedBaseDir = baseDir.replace(/\\/g, "/");
-			const npmRootMatch = normalizedBaseDir.match(/^(.*\/node_modules)\/(@?[^/]+(?:\/[^/]+)?)$/);
+			const npmRootMatch = baseDir.match(/^(.*\/node_modules)\/(@?[^/]+(?:\/[^/]+)?)$/);
 			// If fullPath is under the same node_modules root as baseDir, preserve that relative topology.
-			if (npmRootMatch?.[1] && normalizedFullPath.startsWith(`${npmRootMatch[1]}/`)) {
-				return path.posix.relative(normalizedBaseDir, normalizedFullPath);
+			if (npmRootMatch?.[1] && fullPath.startsWith(`${npmRootMatch[1]}/`)) {
+				return path.relative(baseDir, fullPath);
 			}
 
 			const relativePath = path.relative(path.resolve(baseDir), path.resolve(fullPath));
@@ -1669,17 +1667,17 @@ export class InteractiveMode {
 				!relativePath.startsWith(`..${path.sep}`) &&
 				!path.isAbsolute(relativePath)
 			) {
-				return relativePath.replace(/\\/g, "/");
+				return relativePath;
 			}
 		}
 
 		const source = sourceInfo?.source ?? "";
-		const npmMatch = normalizedFullPath.match(/node_modules\/(@?[^/]+(?:\/[^/]+)?)\/(.*)/);
+		const npmMatch = fullPath.match(/node_modules\/(@?[^/]+(?:\/[^/]+)?)\/(.*)/);
 		if (npmMatch && source.startsWith("npm:")) {
 			return npmMatch[2];
 		}
 
-		const gitMatch = normalizedFullPath.match(/git\/[^/]+\/[^/]+\/(.*)/);
+		const gitMatch = fullPath.match(/git\/[^/]+\/[^/]+\/(.*)/);
 		if (gitMatch && source.startsWith("git:")) {
 			return gitMatch[1];
 		}
@@ -1689,8 +1687,7 @@ export class InteractiveMode {
 
 	private getCompactPathLabel(resourcePath: string, sourceInfo?: SourceInfo): string {
 		const shortPath = this.getShortPath(resourcePath, sourceInfo);
-		const normalizedPath = shortPath.replace(/\\/g, "/");
-		const segments = normalizedPath.split("/").filter((segment) => segment.length > 0 && segment !== "~");
+		const segments = shortPath.split("/").filter((segment) => segment.length > 0 && segment !== "~");
 		if (segments.length > 0) {
 			return segments[segments.length - 1]!;
 		}
@@ -1721,7 +1718,7 @@ export class InteractiveMode {
 			return this.getCompactPathLabel(resourcePath, sourceInfo);
 		}
 
-		const shortPath = this.getShortPath(resourcePath, sourceInfo).replace(/\\/g, "/");
+		const shortPath = this.getShortPath(resourcePath, sourceInfo);
 		const packagePath = shortPath.startsWith("extensions/") ? shortPath.slice("extensions/".length) : shortPath;
 		const parsedPath = path.posix.parse(packagePath);
 
@@ -1734,7 +1731,6 @@ export class InteractiveMode {
 
 	private getCompactDisplayPathSegments(resourcePath: string): string[] {
 		return this.formatDisplayPath(resourcePath)
-			.replace(/\\/g, "/")
 			.split("/")
 			.filter((segment) => segment.length > 0 && segment !== "~");
 	}

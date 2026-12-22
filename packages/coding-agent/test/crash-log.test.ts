@@ -7,8 +7,7 @@ import { findExtensionStackMatches, recordCrash, takeUnnotifiedCrash } from "../
 type StackExtension = Parameters<typeof findExtensionStackMatches>[1][number];
 
 function packageExtension(source: string, baseDir: string, entry = "extensions/index.ts"): StackExtension {
-	const normalizedBaseDir = baseDir.replace(/\\/g, "/");
-	const resolvedPath = `${normalizedBaseDir}/${entry}`;
+	const resolvedPath = `${baseDir}/${entry}`;
 	return {
 		path: resolvedPath,
 		resolvedPath,
@@ -37,15 +36,20 @@ describe("extension crash attribution", () => {
 		expect(findExtensionStackMatches(stack, [memory, unrelated])).toEqual(["npm:pi-observational-memory"]);
 	});
 
-	test("normalizes Windows paths and deduplicates package extensions", () => {
-		const root = "C:\\Users\\reporter\\.pi\\agent\\npm\\node_modules\\@scope\\memory";
+	test("deduplicates package extensions and preserves case-sensitive paths", () => {
+		const root = "/home/reporter/.pi/agent/npm/node_modules/@scope/memory";
 		const first = packageExtension("npm:@scope/memory", root, "extensions/first.ts");
 		const second = packageExtension("npm:@scope/memory", root, "extensions/second.ts");
-		const stack =
-			"Error: broken\n" +
-			"    at run (c:\\users\\reporter\\.pi\\agent\\npm\\node_modules\\@scope\\memory\\src\\worker.ts:4:2)";
+		const stack = `Error: broken\n    at run (${root}/src/worker.ts:4:2)`;
 
 		expect(findExtensionStackMatches(stack, [first, second])).toEqual(["npm:@scope/memory"]);
+		expect(findExtensionStackMatches(stack.replace("@scope/memory", "@scope/Memory"), [first, second])).toEqual([]);
+	});
+
+	test("matches literal backslashes in Linux filenames", () => {
+		const extension = packageExtension("npm:memory", "/home/user/my\\package");
+		const stack = "Error: broken\n    at run (/home/user/my\\package/worker.ts:1:1)";
+		expect(findExtensionStackMatches(stack, [extension])).toEqual(["npm:memory"]);
 	});
 
 	test("does not attribute sibling single-file packages", () => {

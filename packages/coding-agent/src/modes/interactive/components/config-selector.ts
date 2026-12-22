@@ -64,7 +64,7 @@ interface ResourceGroup {
 }
 
 function formatBaseDir(baseDir: string): string {
-	const displayPath = shortenHomePath(baseDir).replace(/\\/g, "/");
+	const displayPath = shortenHomePath(baseDir);
 	return displayPath.endsWith("/") ? displayPath : `${displayPath}/`;
 }
 

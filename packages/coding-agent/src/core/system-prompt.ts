@@ -193,7 +193,7 @@ export function buildSystemPromptSections(input: BuildSystemPromptOptions): Syst
 	}
 	// Some models (Qwen4) reason far less on agent turns when the prompt does not name them.
 	if (model) promptSections.model = renderModel(model);
-	promptSections.cwd = cwd.replace(/\\/g, "/");
+	promptSections.cwd = cwd;
 	for (const [name, content] of Object.entries(customSections)) {
 		if (content) promptSections[name] = content;
 	}

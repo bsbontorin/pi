@@ -7,8 +7,7 @@ import { join } from "path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 let resolvedBranch = "main";
-// Tests that drive watcher events by hand turn native watchers off: macOS FSEvents can deliver the fixture's own
-// writes after the watch starts, which schedules an extra refresh the test did not emit.
+// Tests that drive watcher events by hand disable native watchers to avoid duplicate refreshes.
 let nativeWatchers = true;
 
 async function mockFs(importOriginal: () => Promise<typeof FsModule>): Promise<typeof FsModule> {
@@ -260,9 +259,7 @@ describe("FooterDataProvider reftable branch detection", () => {
 			const onBranchChange = vi.fn();
 			provider.onBranchChange(onBranchChange);
 
-			// Real fs watcher events can arrive late under full-suite load, and macOS FSEvents drops a change made
-			// before its stream runs (it starts asynchronously after fs.watch returns): change the file again until a
-			// refresh starts.
+			// Real watcher events can arrive late under load; change the file until a refresh starts.
 			for (let change = 1; vi.mocked(execFile).mock.calls.length === 0; change++) {
 				expect(change, "no refresh after 10 changes of tables.list").toBeLessThanOrEqual(10);
 				writeFileSync(join(reftableDir, "tables.list"), `${change}\n`);

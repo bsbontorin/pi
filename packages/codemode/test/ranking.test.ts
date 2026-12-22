@@ -115,7 +115,7 @@ describe("rankDocuments", () => {
 
 	// https://github.com/earendil-works/pi/issues/11331
 	it("ranks a tool first when the query contains its whole name", () => {
-		const peekaboo = "mcp__peekaboo Peekaboo controls macOS apps by app name.";
+		const peekaboo = "mcp__peekaboo Peekaboo controls desktop apps by app name.";
 		const named = [
 			doc("mcp__peekaboo__see", "Capture the app window of the peekaboo app and describe the app.", peekaboo),
 			doc("mcp__peekaboo__menu", "Click a menu item of an app.", peekaboo),

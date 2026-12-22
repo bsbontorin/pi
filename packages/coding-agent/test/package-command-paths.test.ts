@@ -72,25 +72,18 @@ fs.writeFileSync(${JSON.stringify(npmRecordPath)}, JSON.stringify(args));
 if (${npmExitCode} !== 0) process.exit(${npmExitCode});
 const binDir = path.join(process.cwd(), "node_modules", ".bin");
 fs.mkdirSync(binDir, { recursive: true });
-const piPath = path.join(binDir, process.platform === "win32" ? "pi.cmd" : "pi");
+const piPath = path.join(binDir, "pi");
 fs.writeFileSync(
 	piPath,
-	process.platform === "win32"
-		? "@echo off\\r\\necho ${targetVersion}\\r\\n"
-		: ${stagedPiUsesNode}
-			? "#!/usr/bin/env node\\nconsole.log('${targetVersion}')\\n"
-			: "#!/bin/sh\\nprintf '%s\\n' ${targetVersion}\\n",
+	${stagedPiUsesNode}
+		? "#!/usr/bin/env node\\nconsole.log('${targetVersion}')\\n"
+		: "#!/bin/sh\\nprintf '%s\\n' ${targetVersion}\\n",
 );
-if (process.platform !== "win32") fs.chmodSync(piPath, 0o755);
+fs.chmodSync(piPath, 0o755);
 `,
 		);
-		const npmPath = join(binDir, process.platform === "win32" ? "npm.cmd" : "npm");
-		writeFileSync(
-			npmPath,
-			process.platform === "win32"
-				? `@echo off\r\n"${originalExecPath}" "${fakeNpmPath}" %*\r\n`
-				: `#!/bin/sh\nexec "${originalExecPath}" "${fakeNpmPath}" "$@"\n`,
-		);
+		const npmPath = join(binDir, "npm");
+		writeFileSync(npmPath, `#!/bin/sh\nexec "${originalExecPath}" "${fakeNpmPath}" "$@"\n`);
 		chmodSync(npmPath, 0o755);
 
 		vi.stubEnv("PI_INSTALLER_API_BASE", "https://example.test/api/installer/releases");
@@ -827,28 +820,25 @@ if (process.platform !== "win32") fs.chmodSync(piPath, 0o755);
 		expect(process.exitCode).toBeUndefined();
 	});
 
-	it.skipIf(process.platform === "win32")(
-		"verifies a managed update with the running Node when an older node is first on PATH",
-		async () => {
-			// https://github.com/earendil-works/pi/issues/12048
-			const targetVersion = getNewerPatchVersion();
-			const { managedRoot } = prepareManagedInstall(targetVersion, 0, true);
-			const oldNodeDir = join(tempDir, "old-node");
-			mkdirSync(oldNodeDir, { recursive: true });
-			const oldNodePath = join(oldNodeDir, "node");
-			writeFileSync(oldNodePath, "#!/bin/sh\necho 'unsupported old node' >&2\nexit 1\n");
-			chmodSync(oldNodePath, 0o755);
-			process.env.PATH = `${oldNodeDir}${delimiter}${process.env.PATH ?? ""}`;
-			mockManagedUpdate(targetVersion);
-			vi.spyOn(console, "log").mockImplementation(() => {});
-			const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+	it("verifies a managed update with the running Node when an older node is first on PATH", async () => {
+		// https://github.com/earendil-works/pi/issues/12048
+		const targetVersion = getNewerPatchVersion();
+		const { managedRoot } = prepareManagedInstall(targetVersion, 0, true);
+		const oldNodeDir = join(tempDir, "old-node");
+		mkdirSync(oldNodeDir, { recursive: true });
+		const oldNodePath = join(oldNodeDir, "node");
+		writeFileSync(oldNodePath, "#!/bin/sh\necho 'unsupported old node' >&2\nexit 1\n");
+		chmodSync(oldNodePath, 0o755);
+		process.env.PATH = `${oldNodeDir}${delimiter}${process.env.PATH ?? ""}`;
+		mockManagedUpdate(targetVersion);
+		vi.spyOn(console, "log").mockImplementation(() => {});
+		const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
 
-			await expect(runPackageCommandDirectly(["update", "--self"])).resolves.toBeUndefined();
+		await expect(runPackageCommandDirectly(["update", "--self"])).resolves.toBeUndefined();
 
-			expect(errorSpy).not.toHaveBeenCalled();
-			expect(readFileSync(join(managedRoot, "current-version"), "utf8")).toBe(`${targetVersion}\n`);
-		},
-	);
+		expect(errorSpy).not.toHaveBeenCalled();
+		expect(readFileSync(join(managedRoot, "current-version"), "utf8")).toBe(`${targetVersion}\n`);
+	});
 
 	it("rejects a concurrent managed update", async () => {
 		const targetVersion = getNewerPatchVersion();
@@ -891,13 +881,8 @@ if (process.platform !== "win32") fs.chmodSync(piPath, 0o755);
 	});
 
 	function writeNodeShim(binDir: string, name: string, scriptPath: string): void {
-		const shimPath = join(binDir, process.platform === "win32" ? `${name}.cmd` : name);
-		writeFileSync(
-			shimPath,
-			process.platform === "win32"
-				? `@echo off\r\n"${originalExecPath}" "${scriptPath}" %*\r\n`
-				: `#!/bin/sh\nexec "${originalExecPath}" "${scriptPath}" "$@"\n`,
-		);
+		const shimPath = join(binDir, name);
+		writeFileSync(shimPath, `#!/bin/sh\nexec "${originalExecPath}" "${scriptPath}" "$@"\n`);
 		chmodSync(shimPath, 0o755);
 	}
 
@@ -1200,7 +1185,7 @@ else {
 		}
 	});
 
-	it.skipIf(process.platform === "win32")("keeps a Bun shebang in the launcher across a bun self-update", async () => {
+	it("keeps a Bun shebang in the launcher across a bun self-update", async () => {
 		const bunHome = join(tempDir, "bun-home");
 		const globalRoot = join(bunHome, "install", "global", "node_modules");
 		const selfPackageDir = join(globalRoot, ...PACKAGE_NAME.split("/"));
@@ -1264,14 +1249,11 @@ ln '${cachedLauncherPath}' '${launcherPath}'
 		const globalRoot = join(tempDir, "pnpm", "global", "v11");
 		const selfPackageDir = join(globalRoot, "node_modules", "@earendil-works", "pi-coding-agent");
 		const fakeBinDir = join(tempDir, "bin");
-		const fakePnpmPath = join(fakeBinDir, process.platform === "win32" ? "pnpm.cmd" : "pnpm");
+		const fakePnpmPath = join(fakeBinDir, "pnpm");
 		mkdirSync(selfPackageDir, { recursive: true });
 		mkdirSync(fakeBinDir, { recursive: true });
 		writeFileSync(join(selfPackageDir, "package.json"), JSON.stringify({ name: PACKAGE_NAME, version: VERSION }));
-		const fakePnpmScript =
-			process.platform === "win32"
-				? `@echo off\r\nif "%1"=="root" if "%2"=="-g" (echo ${globalRoot} & exit /b 0)\r\nexit /b 23\r\n`
-				: `#!/bin/sh\nif [ "$1" = "root" ] && [ "$2" = "-g" ]; then\n\tprintf '%s\\n' '${globalRoot.replaceAll("'", "'\\''")}'\n\texit 0\nfi\nexit 23\n`;
+		const fakePnpmScript = `#!/bin/sh\nif [ "$1" = "root" ] && [ "$2" = "-g" ]; then\n\tprintf '%s\\n' '${globalRoot.replaceAll("'", "'\\''")}'\n\texit 0\nfi\nexit 23\n`;
 		writeFileSync(fakePnpmPath, fakePnpmScript);
 		chmodSync(fakePnpmPath, 0o755);
 		process.env.PATH = `${fakeBinDir}${process.env.PATH ? `${delimiter}${process.env.PATH}` : ""}`;

@@ -769,7 +769,7 @@ async function runConfiguredSelfUpdate(argv: string[], plan: SelfUpdatePlan): Pr
 		process.exitCode = 1;
 		return;
 	}
-	// Exit code 0 does not prove an update. Wrappers such as mise or Nix install each version into a
+	// Exit code 0 does not prove an update. Some wrappers install each version into a
 	// new directory and leave this installation untouched, so fall back to the pi on PATH.
 	const change = detectInstallChange();
 	const installedVersion =

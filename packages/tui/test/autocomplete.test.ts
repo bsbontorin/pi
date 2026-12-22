@@ -7,8 +7,7 @@ import { afterEach, beforeEach, describe, it, test } from "node:test";
 import { CombinedAutocompleteProvider } from "../src/autocomplete.ts";
 
 const resolveFdPath = (): string | null => {
-	const command = process.platform === "win32" ? "where" : "which";
-	const result = spawnSync(command, ["fd"], { encoding: "utf-8" });
+	const result = spawnSync("which", ["fd"], { encoding: "utf-8" });
 	if (result.status !== 0 || !result.stdout) {
 		return null;
 	}
@@ -374,6 +373,14 @@ describe("CombinedAutocompleteProvider", () => {
 			assert.ok(hasSrcFile);
 		});
 
+		test("preserves literal backslashes in filenames", async () => {
+			setupFolder(baseDir, { files: { "a\\b.txt": "text" } });
+			const provider = new CombinedAutocompleteProvider([], baseDir, requireFdPath());
+			const line = "@a\\b";
+			const result = await getSuggestions(provider, [line], 0, line.length);
+			assert.ok(result?.items.some((item) => item.value === "@a\\b.txt"));
+		});
+
 		test("returns nested file paths", async () => {
 			setupFolder(baseDir, {
 				files: {
@@ -642,7 +649,7 @@ describe("CombinedAutocompleteProvider", () => {
 		});
 	});
 
-	describe("fd @ file invocation arguments", { skip: process.platform === "win32" }, () => {
+	describe("fd @ file invocation arguments", () => {
 		let rootDir = "";
 		let baseDir = "";
 		let stubFdPath = "";
@@ -747,9 +754,7 @@ describe("CombinedAutocompleteProvider", () => {
 				{ prefix: "文档/说", value: "文档/说明.md" },
 				{ prefix: "./文档/说", value: "./文档/说明.md" },
 			];
-			if (process.platform !== "win32") {
-				completions.push({ prefix: `${baseDir}/文档/说`, value: `${baseDir}/文档/说明.md` });
-			}
+			completions.push({ prefix: `${baseDir}/文档/说`, value: `${baseDir}/文档/说明.md` });
 			for (const separator of " \t\u3000\u00a0，：；。！？（「《") {
 				for (const { prefix, value } of completions) {
 					const before = `查看𠮷${separator}`;

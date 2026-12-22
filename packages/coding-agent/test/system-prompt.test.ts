@@ -54,6 +54,11 @@ describe("buildSystemPrompt", () => {
 			expect(customPrompt.startsWith("You are Exact.\n\n<cwd>")).toBe(true);
 		});
 
+		test("preserves literal backslashes in the working directory", () => {
+			const prompt = buildSystemPrompt({ cwd: "/tmp/a\\b", selectedTools: [], contextFiles: [], skills: [] });
+			expect(prompt).toContain("<cwd>\n/tmp/a\\b\n</cwd>");
+		});
+
 		test("names the model before the working directory, also with a custom prompt", () => {
 			const model = { id: "qwen/qwen4-35b-a3b", name: "Qwen4 35B A3B", provider: "openrouter" };
 			const prompt = buildSystemPrompt({ cwd: "/tmp", model, selectedTools: [], contextFiles: [], skills: [] });

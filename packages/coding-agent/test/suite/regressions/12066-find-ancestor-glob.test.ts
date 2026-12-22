@@ -64,8 +64,7 @@ describe("issue #12066 find path globs do not match above the search path", () =
 	});
 
 	it("treats glob characters in the search path literally", async () => {
-		// `*` and `?` are not allowed in Windows file names.
-		const name = process.platform === "win32" ? "w[1]{x,y}" : "w*?[1]{x,y}";
+		const name = "w*?[1]{x,y}";
 		const project = join(tempRoot, name, "src");
 		createProject(project);
 
@@ -86,7 +85,6 @@ describe("issue #12066 find path globs do not match above the search path", () =
 		const project = join(tempRoot, "src", "app");
 		createProject(project);
 		const link = join(tempRoot, "src", "link");
-		// A junction on Windows needs no extra privileges; the type is ignored elsewhere.
 		symlinkSync(project, link, "junction");
 
 		expect(await runFind(link, "src/**/*.ts")).toEqual(["src/a.ts"]);

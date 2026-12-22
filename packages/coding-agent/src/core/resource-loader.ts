@@ -238,8 +238,7 @@ function loadContextFileFromDir(dir: string): { path: string; content: string } 
  * undefined when nothing is shadowed, leaving normal ancestor inheritance alone.
  *
  * Returned canonicalized (realpath), because `git worktree add` writes the `.git`
- * file's `gitdir:` target in realpath form while cwd may still be symlinked
- * (macOS `/tmp` -> `/private/tmp`).
+ * file's `gitdir:` target in realpath form while cwd may still be symlinked.
  */
 function findShadowedContextFile(cwd: string): string | undefined {
 	const gitPaths = findGitPaths(cwd);
@@ -267,9 +266,7 @@ export function loadProjectContextFiles(options: {
 	const resolvedAgentDir = resolvePath(options.agentDir);
 
 	const contextFiles: Array<{ path: string; content: string }> = [];
-	// Keyed by real path and platform casing: the agent dir can name an ancestor's
-	// file through a symlink or, on Windows, in different casing (`C:\Temp\demo`
-	// vs `C:\Temp\Demo`), and the same file must be injected only once.
+	// Key by real path so a context file reached through a symlink is loaded only once.
 	const seenPathKeys = new Set<string>();
 
 	const globalContext = loadContextFileFromDir(resolvedAgentDir);

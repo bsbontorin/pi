@@ -5,7 +5,7 @@ import { pathToFileURL } from "node:url";
 import type { TerminalColorMode } from "./colors.ts";
 import { visibleWidth } from "./utils.ts";
 
-export type ImageProtocol = "kitty" | "iterm2" | null;
+export type ImageProtocol = "kitty" | null;
 
 export interface TerminalCapabilities {
 	images: ImageProtocol;
@@ -26,7 +26,6 @@ export interface ImageDimensions {
 export interface ImageRenderOptions {
 	maxWidthCells?: number;
 	maxHeightCells?: number;
-	preserveAspectRatio?: boolean;
 	/** Kitty image ID. If provided, reuses/replaces existing image with this ID. */
 	imageId?: number;
 	/** Whether Kitty should apply its default cursor movement after placement. */
@@ -74,7 +73,6 @@ function detectCapabilitiesFromEnvironment(tmuxForwardsHyperlink: () => boolean)
 	const term = process.env.TERM?.toLowerCase() || "";
 	const colorTerm = process.env.COLORTERM?.toLowerCase() || "";
 	const hasTrueColorHint = colorTerm === "truecolor" || colorTerm === "24bit" || term.endsWith("-direct");
-	const isWindowsConsole = process.platform === "win32";
 
 	// Emit OSC 8 hyperlinks only when tmux confirms it forwards.
 	// Image protocols are unreliable under tmux, so leave `images: null`.
@@ -123,29 +121,14 @@ function detectCapabilitiesFromEnvironment(tmuxForwardsHyperlink: () => boolean)
 		return { images: "kitty", trueColor: true, hyperlinks: true };
 	}
 
-	if (process.env.ITERM_SESSION_ID || termProgram === "iterm.app") {
-		return { images: "iterm2", trueColor: true, hyperlinks: true };
-	}
-
-	if (process.env.WT_SESSION) {
-		return { images: null, trueColor: true, hyperlinks: true };
-	}
-
 	// Alacritty does not set TERM_PROGRAM. It sets TERM=alacritty when its terminfo entry is
-	// installed (otherwise xterm-256color) and ALACRITTY_WINDOW_ID on Unix and macOS.
+	// installed (otherwise xterm-256color) and ALACRITTY_WINDOW_ID on Linux.
 	const isAlacritty = termProgram === "alacritty" || term.startsWith("alacritty") || process.env.ALACRITTY_WINDOW_ID;
 	if (isAlacritty || termProgram === "vscode" || termProgram === "zed") {
 		return { images: null, trueColor: true, hyperlinks: true };
 	}
 
 	if (terminalEmulator === "jetbrains-jediterm") {
-		return { images: null, trueColor: true, hyperlinks: false };
-	}
-
-	// Windows Terminal does not always set WT_SESSION, for example when it hosts
-	// a cmd.exe launched directly from Win+R. Modern Windows consoles support
-	// truecolor; keep hyperlinks off unless we positively detected support above.
-	if (isWindowsConsole) {
 		return { images: null, trueColor: true, hyperlinks: false };
 	}
 
@@ -167,11 +150,7 @@ export function detectCapabilities(tmuxForwardsHyperlink: () => boolean = probeT
 	);
 	const imageProtocol = process.env.PI_IMAGE_PROTOCOL?.toLowerCase();
 	const images =
-		imageProtocol === "kitty" || imageProtocol === "iterm2"
-			? imageProtocol
-			: imageProtocol === "none" || imageProtocol === "0"
-				? null
-				: undefined;
+		imageProtocol === "kitty" ? imageProtocol : imageProtocol === "none" || imageProtocol === "0" ? null : undefined;
 	const trueColor = parseBooleanCapabilityOverride(process.env.PI_TRUE_COLOR);
 	return {
 		...detected,
@@ -219,15 +198,9 @@ export function setCapabilities(caps: TerminalCapabilities): void {
 }
 
 const KITTY_PREFIX = "\x1b_G";
-const ITERM2_PREFIX = "\x1b]1337;File=";
 
 export function isImageLine(line: string): boolean {
-	// Fast path: sequence at line start (single-row images)
-	if (line.startsWith(KITTY_PREFIX) || line.startsWith(ITERM2_PREFIX)) {
-		return true;
-	}
-	// Slow path: sequence elsewhere (multi-row images have cursor-up prefix)
-	return line.includes(KITTY_PREFIX) || line.includes(ITERM2_PREFIX);
+	return line.includes(KITTY_PREFIX);
 }
 
 /**
@@ -242,8 +215,7 @@ export interface ImageLineExtent {
 }
 
 /**
- * Return the cells an image line draws over. Kitty places the image at the line and extends it
- * downward; iTerm2 lines move the cursor up before drawing, so the image ends at the line.
+ * Return the cells an image line draws over. Kitty extends the image downward.
  */
 export function getImageLineExtent(line: string): ImageLineExtent | undefined {
 	const kittyStart = line.indexOf(KITTY_PREFIX);
@@ -258,25 +230,12 @@ export function getImageLineExtent(line: string): ImageLineExtent | undefined {
 		const rows = getKittyImagePlacementRows(line) ?? 1;
 		return { firstRow: 0, lastRow: rows - 1, startCol, endCol: startCol + (columns ?? Infinity) };
 	}
-	const iterm2Start = line.indexOf(ITERM2_PREFIX);
-	if (iterm2Start === -1) return undefined;
-	const before = line.slice(0, iterm2Start);
-	const moveUp = /\x1b\[(\d+)A$/.exec(before);
-	// Only a plain cell count is a known width; `auto`, pixel and percent widths depend on the image.
-	const columnValue = /[;=]width=(\d+)[;:]/.exec(line.slice(iterm2Start))?.[1];
-	// visibleWidth counts the cursor-up sequence as text, so measure only what precedes it.
-	const startCol = visibleWidth(moveUp ? before.slice(0, moveUp.index) : before);
-	return {
-		firstRow: moveUp ? -Number.parseInt(moveUp[1]!, 10) : 0,
-		lastRow: 0,
-		startCol,
-		endCol: startCol + (columnValue === undefined ? Infinity : Number.parseInt(columnValue, 10)),
-	};
+	return undefined;
 }
 
-/** Remove Kitty and iTerm2 image sequences, including iTerm2's cursor-up prefix, keeping the text. */
+/** Remove Kitty image sequences, keeping the text. */
 export function stripImageSequences(line: string): string {
-	return line.replace(/\x1b_G[^\x1b]*\x1b\\/g, "").replace(/(?:\x1b\[\d+A)?\x1b\]1337;File=[^\x07]*\x07/g, "");
+	return line.replace(/\x1b_G[^\x1b]*\x1b\\/g, "");
 }
 
 /**
@@ -355,34 +314,6 @@ export function deleteAllKittyImages(): string {
 /** Delete all visible Kitty placements while retaining their uploaded image data. */
 export function deleteAllKittyPlacements(): string {
 	return "\x1b_Ga=d,d=a,q=2\x1b\\";
-}
-
-export function encodeITerm2(
-	base64Data: string,
-	options: {
-		width?: number | string;
-		height?: number | string;
-		name?: string;
-		preserveAspectRatio?: boolean;
-		inline?: boolean;
-	} = {},
-): string {
-	const params: string[] = [
-		`inline=${options.inline !== false ? 1 : 0}`,
-		`size=${Buffer.byteLength(base64Data, "base64")}`,
-	];
-
-	if (options.width !== undefined) params.push(`width=${options.width}`);
-	if (options.height !== undefined) params.push(`height=${options.height}`);
-	if (options.name) {
-		const nameBase64 = Buffer.from(options.name).toString("base64");
-		params.push(`name=${nameBase64}`);
-	}
-	if (options.preserveAspectRatio === false) {
-		params.push("preserveAspectRatio=0");
-	}
-
-	return `\x1b]1337;File=${params.join(";")}:${base64Data}\x07`;
 }
 
 export interface ImageCellSize {
@@ -755,7 +686,7 @@ export function renderImage(
 	}
 
 	const maxWidth = options.maxWidthCells ?? 80;
-	// Reduce Kitty's cell-aligned distortion without shrinking iTerm2 reservations.
+	// Reduce cell-aligned distortion.
 	const size = calculateImageCellSize(
 		imageDimensions,
 		maxWidth,
@@ -783,15 +714,6 @@ export function renderImage(
 		return { sequence, columns: size.columns, rows: size.rows, imageId: options.imageId };
 	}
 
-	if (caps.images === "iterm2") {
-		const sequence = encodeITerm2(base64Data, {
-			width: size.columns,
-			height: "auto",
-			preserveAspectRatio: options.preserveAspectRatio ?? true,
-		});
-		return { sequence, columns: size.columns, rows: size.rows };
-	}
-
 	return null;
 }
 
@@ -801,7 +723,7 @@ const MAX_HYPERLINK_URL_LENGTH = 8192;
 /**
  * Wrap text in an OSC 8 hyperlink sequence.
  * The text is rendered as a clickable hyperlink in terminals that support OSC 8
- * (Ghostty, Kitty, WezTerm, iTerm2, VSCode, and others).
+ * (Ghostty, Kitty, WezTerm, VSCode, and others).
  * In terminals that do not support OSC 8, the escape sequences are ignored
  * and only the plain text is displayed.
  *

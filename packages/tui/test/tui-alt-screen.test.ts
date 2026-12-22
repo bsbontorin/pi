@@ -485,45 +485,6 @@ describe("TuiAltScreen", () => {
 		}
 	});
 
-	it("invokes the right-click paste handler only on Windows outside terminals that paste on right-click", () => {
-		const platformDescriptor = Object.getOwnPropertyDescriptor(process, "platform");
-		const termProgram = process.env.TERM_PROGRAM;
-		assert.ok(platformDescriptor);
-		const terminal = new VirtualTerminal();
-		let pasteCount = 0;
-		const tui = new TuiAltScreen(terminal, undefined, undefined, {
-			onRightClickPaste: () => {
-				pasteCount += 1;
-			},
-		});
-		try {
-			Object.defineProperty(process, "platform", { configurable: true, value: "win32" });
-			delete process.env.TERM_PROGRAM;
-			tui.start();
-			terminal.sendInput("\x1b[<2;1;1M");
-			terminal.sendInput("\x1b[<2;1;1m");
-			assert.strictEqual(pasteCount, 1);
-
-			process.env.TERM_PROGRAM = "vscode";
-			terminal.sendInput("\x1b[<2;1;1M");
-			assert.strictEqual(pasteCount, 1);
-
-			process.env.TERM_PROGRAM = "Tabby";
-			terminal.sendInput("\x1b[<2;1;1M");
-			assert.strictEqual(pasteCount, 1);
-
-			Object.defineProperty(process, "platform", { configurable: true, value: "linux" });
-			delete process.env.TERM_PROGRAM;
-			terminal.sendInput("\x1b[<2;1;1M");
-			assert.strictEqual(pasteCount, 1);
-		} finally {
-			tui.stop();
-			Object.defineProperty(process, "platform", platformDescriptor);
-			if (termProgram === undefined) delete process.env.TERM_PROGRAM;
-			else process.env.TERM_PROGRAM = termProgram;
-		}
-	});
-
 	it("reveals an auto scrollbar when the pointer enters its hidden track", async () => {
 		const terminal = new RecordingTerminal(10, 5);
 		const tui = new TuiAltScreen(terminal);
@@ -1097,63 +1058,6 @@ describe("TuiAltScreen", () => {
 		assert.strictEqual(tui.isFollowingOutput, true);
 
 		tui.stop();
-	});
-
-	it("does not emit Kitty graphics commands or OSC 133 zones in iTerm2", async () => {
-		setCapabilities({ images: "iterm2", trueColor: true, hyperlinks: true });
-		try {
-			const terminal = new RecordingTerminal(20, 3);
-			const tui = new TuiAltScreen(terminal);
-			tui.addChild({
-				render: () => ["\x1b]133;B\x07\x1b]133;C\x07\x1b]133;A\x07content"],
-				invalidate: () => {},
-			});
-			tui.addChild(
-				new Image(
-					"AAAA",
-					"image/png",
-					{ fallbackColor: (value) => value },
-					{ filename: "example.png" },
-					{ widthPx: 10, heightPx: 10 },
-				),
-			);
-			tui.start();
-			await terminal.waitForRender();
-			tui.stop();
-			assert.ok(terminal.events.every((event) => event.type !== "write" || !event.data.includes("\x1b_G")));
-			assert.ok(terminal.events.every((event) => event.type !== "write" || !event.data.includes("\x1b]133;")));
-			assert.ok(terminal.events.every((event) => event.type !== "write" || !event.data.includes("\x1b]1337;File=")));
-			assert.ok(terminal.events.some((event) => event.type === "write" && event.data.includes("[Image:")));
-		} finally {
-			resetCapabilitiesCache();
-		}
-	});
-
-	it("clears stale iTerm2 image placements when they leave the viewport", async () => {
-		setCapabilities({ images: "iterm2", trueColor: true, hyperlinks: true });
-		try {
-			const terminal = new RecordingTerminal(20, 3);
-			const tui = new TuiAltScreen(terminal);
-			const imageLine = "\x1b]1337;File=inline=1;width=2;height=auto:AAAA\x07";
-			tui.addChild({
-				render: () => [imageLine, "", "", "after", "more", "end"],
-				invalidate: () => {},
-			});
-			tui.start();
-			await terminal.waitForRender();
-			tui.scrollToTop();
-			await terminal.waitForRender();
-			const eventCount = terminal.events.length;
-
-			tui.scrollBy(1);
-			await terminal.waitForRender();
-			assert.ok(
-				terminal.events.slice(eventCount).some((event) => event.type === "write" && event.data.includes("\x1b[2J")),
-			);
-			tui.stop();
-		} finally {
-			resetCapabilitiesCache();
-		}
 	});
 
 	it("crops a Kitty image whose first line is above the viewport", async () => {

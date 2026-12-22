@@ -100,20 +100,16 @@ describe("execCommand", () => {
 		expect(result).toEqual({ stdout: "a".repeat(1000), stderr: "", code: 0, killed: false, truncated: false });
 	});
 
-	it.skipIf(process.platform === "win32")(
-		"returns when a shell's child keeps writing after the shell is terminated",
-		async () => {
-			// SIGTERM kills only `sh`; `yes` keeps the output pipes open and writing.
-			const result = await execCommand("sh", ["-c", "yes; echo done"], process.cwd(), { maxBuffer: 1000 });
+	it("returns when a shell's child keeps writing after the shell is terminated", async () => {
+		// SIGTERM kills only `sh`; `yes` keeps the output pipes open and writing.
+		const result = await execCommand("sh", ["-c", "yes; echo done"], process.cwd(), { maxBuffer: 1000 });
 
-			expect(result).toMatchObject({ killed: true, truncated: true });
-			expect(result.stdout).toBe("y\n".repeat(500));
-		},
-		10_000,
-	);
+		expect(result).toMatchObject({ killed: true, truncated: true });
+		expect(result.stdout).toBe("y\n".repeat(500));
+	}, 10_000);
 
 	// Regression tests for https://github.com/earendil-works/pi/issues/12088
-	describe.skipIf(process.platform === "win32")("signal-terminated commands", () => {
+	describe("signal-terminated commands", () => {
 		const idle = ["-e", "setInterval(() => {}, 1000)"];
 
 		it("reports 128 + SIGTERM for a timeout", async () => {
@@ -139,17 +135,13 @@ describe("execCommand", () => {
 		});
 	});
 
-	it.skipIf(process.platform === "win32")(
-		"force-kills a command that ignores SIGTERM",
-		async () => {
-			// The handler is installed before the first write, so the kill triggered by maxBuffer
-			// cannot arrive before the child ignores SIGTERM.
-			const script = 'process.on("SIGTERM", () => {}); process.stdout.write("xx"); setInterval(() => {}, 1000);';
-			const result = await execCommand(process.execPath, ["-e", script], process.cwd(), { maxBuffer: 1 });
+	it("force-kills a command that ignores SIGTERM", async () => {
+		// The handler is installed before the first write, so the kill triggered by maxBuffer
+		// cannot arrive before the child ignores SIGTERM.
+		const script = 'process.on("SIGTERM", () => {}); process.stdout.write("xx"); setInterval(() => {}, 1000);';
+		const result = await execCommand(process.execPath, ["-e", script], process.cwd(), { maxBuffer: 1 });
 
-			expect(result).toMatchObject({ stdout: "x", killed: true, truncated: true });
-			expect(result.code).not.toBe(0);
-		},
-		15_000,
-	);
+		expect(result).toMatchObject({ stdout: "x", killed: true, truncated: true });
+		expect(result.code).not.toBe(0);
+	}, 15_000);
 });

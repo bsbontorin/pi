@@ -1,4 +1,4 @@
-import { backgroundAnsi, foregroundAnsi, isAppleTerminalSession, rgbColor } from "@earendil-works/pi-tui";
+import { backgroundAnsi, foregroundAnsi, rgbColor } from "@earendil-works/pi-tui";
 import { theme } from "../theme/theme.ts";
 
 const CORAL = rgbColor(228, 138, 122);
@@ -25,12 +25,9 @@ export function piLogoLines(): [string, string] {
 	return [top, bottom];
 }
 
-/**
- * Whether the terminal renders the half-block logo correctly. Apple Terminal draws gaps between rows and
- * misaligns the half blocks, so it gets the text wordmark instead.
- */
+/** Whether the terminal renders the half-block logo. */
 export function supportsPiLogo(): boolean {
-	return !isAppleTerminalSession();
+	return true;
 }
 
 /** Text fallback for the logo: "Pi" with the logo's coral and yellow. */

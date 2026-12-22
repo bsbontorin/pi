@@ -1564,8 +1564,7 @@ export abstract class TuiBase extends Container implements TUI {
 				return;
 			}
 			this.focusedComponent.handleInput(data);
-			// Keyboard input is latency-sensitive. Avoid the throttled timer path,
-			// where even setTimeout(0) can take a full 16 ms tick on Windows.
+			// Keyboard input is latency-sensitive, so avoid the throttled timer path.
 			this.requestImmediateRender();
 		}
 	}

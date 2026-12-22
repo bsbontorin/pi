@@ -169,7 +169,7 @@ try {
 
 	const nodeModules = join(repoRoot, "node_modules");
 	if (existsSync(nodeModules)) {
-		symlinkSync(nodeModules, join(baselineWorktree, "node_modules"), process.platform === "win32" ? "junction" : "dir");
+		symlinkSync(nodeModules, join(baselineWorktree, "node_modules"), "dir");
 	}
 
 	console.log("Generating catalog from HEAD...");

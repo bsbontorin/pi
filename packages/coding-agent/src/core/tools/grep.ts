@@ -57,7 +57,7 @@ export interface GrepToolDetails {
 export interface GrepOperations {
 	/**
 	 * Check if path is a directory. Throws if path does not exist, with an error whose `code` is `ENOENT`: only then
-	 * does the tool try the path's other spellings (Unicode spaces, macOS screenshot names).
+	 * does the tool try the path's other spellings, including Unicode spaces.
 	 */
 	isDirectory: (absolutePath: string) => Promise<boolean> | boolean;
 	/**
@@ -207,7 +207,7 @@ export function createGrepToolDefinition(
 						if (contextValue > 0) args.push("--context", String(contextValue));
 						// rg roots --glob at its own cwd, so a directory search runs inside searchPath (#11807).
 						// It searches "." because rg canonicalizes its cwd: with an absolute path, a symlinked
-						// searchPath (macOS /tmp) would no longer lie under the glob root.
+						// searchPath would no longer lie under the glob root.
 						args.push("--", pattern, isDirectory ? "." : searchPath);
 
 						const child = spawn(rgPath, args, {

@@ -74,7 +74,7 @@ describe("editInExternalEditor", () => {
 	});
 
 	// #11592: launch failures must be reported, not silently ignored.
-	it.skipIf(process.platform === "win32")("reports an editor that cannot be launched", async () => {
+	it("reports an editor that cannot be launched", async () => {
 		const command = "pi-external-editor-does-not-exist";
 		expect(await editInExternalEditor({ command, content: "original" })).toEqual({
 			status: "failed",

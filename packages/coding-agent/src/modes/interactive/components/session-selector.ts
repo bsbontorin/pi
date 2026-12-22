@@ -38,7 +38,7 @@ function formatSessionDate(date: Date): string {
 	return `${Math.floor(diffDays / 365)}y`;
 }
 
-/** Comparison key for a session file path; follows symlinks and ignores case on Windows. */
+/** Comparison key for a session file path; follows symlinks. */
 function getSessionPathKey(path: string): string {
 	return getPathComparisonKey(canonicalizePath(path));
 }

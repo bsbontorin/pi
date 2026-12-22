@@ -1314,21 +1314,6 @@ export default function(pi: ExtensionAPI) {
 			expect(files.map((f) => f.path)).toEqual([join(agentDir, "AGENTS.md")]);
 		});
 
-		// https://github.com/earendil-works/pi/issues/13004
-		it.runIf(process.platform === "win32")(
-			"should load the global context once when the agent dir differs from disk only in casing",
-			() => {
-				const demoDir = join(tempDir, "Demo");
-				const projectDir = join(demoDir, "proj");
-				mkdirSync(projectDir, { recursive: true });
-				writeFileSync(join(demoDir, "AGENTS.md"), "demo instructions");
-
-				const files = loadProjectContextFiles({ cwd: projectDir, agentDir: join(tempDir, "demo") });
-
-				expect(files.map((f) => f.content)).toEqual(["demo instructions"]);
-			},
-		);
-
 		it("should keep distinct files with identical content", () => {
 			writeFileSync(join(agentDir, "AGENTS.md"), "same instructions");
 			writeFileSync(join(cwd, "AGENTS.md"), "same instructions");

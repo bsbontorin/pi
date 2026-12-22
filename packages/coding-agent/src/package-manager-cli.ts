@@ -44,10 +44,6 @@ import { canonicalizePath, getCwdRelativePath } from "./utils/paths.ts";
 import { getPiUserAgent } from "./utils/pi-user-agent.ts";
 import { stripBom } from "./utils/text.ts";
 import { formatVersionCheckError, getLatestPiRelease, isNewerPackageVersion } from "./utils/version-check.ts";
-import {
-	cleanupWindowsSelfUpdateQuarantine,
-	quarantineWindowsNativeDependencies,
-} from "./utils/windows-self-update.ts";
 
 export type PackageCommand = "install" | "remove" | "update" | "list";
 
@@ -76,19 +72,6 @@ function getActiveManagedInstallRoot(): string | undefined {
 		}
 	} catch {
 		throw new Error(`Managed install marker is missing or invalid: ${markerPath}`);
-	}
-
-	// install.ps1 records a Windows entrypoint (C:\...\pi.cmd). WSL can run that install
-	// through its sh launcher on Linux Node, where an update would rebuild it with Linux npm.
-	const entrypointPath = marker.entrypoint?.path;
-	if (
-		process.platform !== "win32" &&
-		typeof entrypointPath === "string" &&
-		/^(?:[A-Za-z]:\\|\\\\)/.test(entrypointPath)
-	) {
-		throw new Error(
-			`This is the Windows installation of ${APP_NAME}, run from WSL. Running the Windows installation from WSL is unsupported, so it cannot update itself here. Update it from Windows, or install ${APP_NAME} in WSL.`,
-		);
 	}
 
 	return managedRoot;
@@ -121,9 +104,7 @@ async function runManagedNpmCi(stageDir: string): Promise<void> {
 
 /**
  * Environment for the managed release smoke test, with the Node.js running this update
- * first on PATH. On Windows the managed launcher runs Pi on the installer's standalone
- * Node without changing PATH, so the release's `node_modules/.bin` shim may otherwise
- * run an older system Node that cannot load the new release.
+ * first on PATH so the release's launcher uses the same Node version.
  */
 function getManagedReleaseVerifyEnv(): NodeJS.ProcessEnv {
 	const nodeDir = dirname(process.execPath);
@@ -133,12 +114,7 @@ function getManagedReleaseVerifyEnv(): NodeJS.ProcessEnv {
 }
 
 function verifyManagedRelease(releaseDir: string, expectedVersion: string): void {
-	const binPath = join(
-		releaseDir,
-		"node_modules",
-		".bin",
-		process.platform === "win32" ? `${APP_NAME}.cmd` : APP_NAME,
-	);
+	const binPath = join(releaseDir, "node_modules", ".bin", APP_NAME);
 	const result = spawnProcessSync(binPath, ["--version"], {
 		encoding: "utf8",
 		stdio: ["ignore", "pipe", "pipe"],
@@ -180,7 +156,7 @@ function pruneManagedReleases(managedRoot: string, activeVersion: string): void 
 		try {
 			rmSync(join(releasesRoot, entry), { force: true, recursive: true });
 		} catch {
-			// Files may be in use (e.g. loaded native modules on Windows); retry on the next update.
+			// Retry cleanup on the next update.
 		}
 	}
 }
@@ -891,16 +867,6 @@ function restoreLauncherShebang(packageName: string, shebang: string): void {
 	}
 }
 
-function prepareWindowsNpmSelfUpdate(): void {
-	if (process.platform !== "win32") {
-		return;
-	}
-
-	const packageDir = getPackageDir();
-	cleanupWindowsSelfUpdateQuarantine(packageDir);
-	quarantineWindowsNativeDependencies(packageDir);
-}
-
 export interface PackageCommandRuntimeOptions {
 	extensionFactories?: InlineExtension[];
 }
@@ -1280,14 +1246,6 @@ export async function handlePackageCommand(
 					}
 
 					const installMethod = detectInstallMethod();
-					if (process.platform === "win32" && installMethod !== "npm" && installMethod !== "pnpm") {
-						console.error(
-							chalk.red(`${APP_NAME} self-update on Windows is only supported for npm and pnpm installs.`),
-						);
-						console.error(chalk.dim(`Detected install method: ${installMethod}. Update ${APP_NAME} manually.`));
-						process.exitCode = 1;
-						return true;
-					}
 					const selfUpdateTarget = {
 						packageName: selfUpdatePlan.packageName,
 						installSpec: selfUpdatePlan.installSpec,
@@ -1303,9 +1261,6 @@ export async function handlePackageCommand(
 					}
 					const bunLauncherShebang = installMethod === "bun" ? readBunLauncherShebang() : undefined;
 					try {
-						if (installMethod === "npm") {
-							prepareWindowsNpmSelfUpdate();
-						}
 						await runSelfUpdate(selfUpdateCommand);
 					} catch (error: unknown) {
 						const message = error instanceof Error ? error.message : "Unknown package command error";
@@ -1324,10 +1279,7 @@ export async function handlePackageCommand(
 					// The pi.dev installer migrates global npm installs to a managed install
 					// that pins all dependencies. It does not migrate pnpm, yarn, or bun installs.
 					if (installMethod === "npm") {
-						const installerCommand =
-							process.platform === "win32"
-								? 'powershell -c "irm https://pi.dev/install.ps1 | iex"'
-								: "curl -fsSL https://pi.dev/install.sh | sh";
+						const installerCommand = "curl -fsSL https://pi.dev/install.sh | sh";
 						console.log();
 						console.log(chalk.yellow(`This npm installation of ${APP_NAME} does not pin its dependencies.`));
 						console.log(chalk.yellow("Run the installer to migrate to a managed installation that does:"));

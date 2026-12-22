@@ -22,7 +22,7 @@ function resetState(): void {
 
 const roots: string[] = [];
 
-const DIRECTORY_LINK_TYPE = process.platform === "win32" ? "junction" : "dir";
+const DIRECTORY_LINK_TYPE = "dir";
 
 function fixture(): string {
 	const root = join(tmpdir(), `pi-ext-realpath-${Date.now()}-${Math.random().toString(36).slice(2)}`);

@@ -31,7 +31,7 @@ describe("clipboard commands", () => {
 		}
 	});
 	// #11179: clipboard daemons must not share pi's process group, or Ctrl+Z suspend stops them.
-	test.skipIf(process.platform === "win32")("runs commands outside pi's process group", async () => {
+	test("runs commands outside pi's process group", async () => {
 		const childPgid = (await runClipboardCommand("sh", ["-c", "ps -o pgid= -p $$"]))?.toString("utf8").trim();
 		const ownPgid = (await runClipboardCommand("ps", ["-o", "pgid=", "-p", String(process.pid)]))
 			?.toString("utf8")
@@ -40,7 +40,6 @@ describe("clipboard commands", () => {
 		expect(ownPgid).toMatch(/^\d+$/);
 		expect(childPgid).not.toBe(ownPgid);
 	});
-	// #11592: WSL cannot start Windows executables from a cwd whose UNC path exceeds MAX_PATH.
 	test("runs commands from the filesystem root", async () => {
 		const cwd = await runClipboardCommand(process.execPath, ["-e", "process.stdout.write(process.cwd())"]);
 		expect(cwd?.toString("utf8")).toBe(resolve("/"));

@@ -83,7 +83,7 @@ export interface EditOperations {
 	writeFile: (absolutePath: string, content: string) => Promise<void>;
 	/**
 	 * Check if file is readable and writable (throw if not). Reject with an error whose `code` is `ENOENT` for a path
-	 * that names nothing: only then does the tool try the path's other spellings (Unicode spaces, macOS screenshot names).
+	 * that names nothing: only then does the tool try the path's other spellings, including Unicode spaces.
 	 */
 	access: (absolutePath: string) => Promise<void>;
 }

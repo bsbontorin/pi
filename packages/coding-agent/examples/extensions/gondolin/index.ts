@@ -16,7 +16,7 @@
  *
  * Requirements:
  *   - Node.js >= 23.6.0 for @earendil-works/gondolin
- *   - QEMU installed (for example, `brew install qemu` on macOS)
+ *   - QEMU installed
  */
 
 import path from "node:path";

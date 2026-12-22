@@ -90,8 +90,8 @@ function forms(path: string): string[] {
 const NARROW_NO_BREAK_SPACE = "\u202F";
 
 /**
- * `filePath` and the spellings macOS gives names a model types otherwise: a narrow no-break space before AM/PM in
- * screenshot names, decomposed (NFD) accents, and a curly apostrophe (`Capture d’écran`). NFD is only looked up,
+ * `filePath` and alternate spellings: a narrow no-break space before AM/PM,
+ * decomposed (NFD) accents, and a curly apostrophe (`Capture d’écran`). NFD is only looked up,
  * never written.
  */
 function variants(filePath: string): string[] {

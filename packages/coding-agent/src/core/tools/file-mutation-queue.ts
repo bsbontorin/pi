@@ -15,8 +15,7 @@ function isMissingPathError(error: unknown): boolean {
 	);
 }
 
-// Platform casing too: a file that does not exist yet has no real path, so on
-// Windows `a.txt` and `A.txt` would otherwise get separate queues for one file.
+// A missing file has no real path; fall back to its resolved path.
 async function getMutationQueueKey(filePath: string): Promise<string> {
 	const resolvedPath = resolve(filePath);
 	try {

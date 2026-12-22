@@ -14,7 +14,6 @@ import {
 	deleteAllKittyPlacements,
 	deleteKittyImage,
 	detectCapabilities,
-	encodeITerm2,
 	encodeKitty,
 	getCapabilities,
 	getKittyImageMetadata,
@@ -42,8 +41,6 @@ const ENV_KEYS = [
 	"KITTY_WINDOW_ID",
 	"GHOSTTY_RESOURCES_DIR",
 	"WEZTERM_PANE",
-	"ITERM_SESSION_ID",
-	"WT_SESSION",
 	"ALACRITTY_WINDOW_ID",
 	"CMUX_WORKSPACE_ID",
 	"WARP_SESSION_ID",
@@ -74,37 +71,6 @@ function withEnv<T>(overrides: Record<string, string | undefined>, fn: () => T):
 }
 
 describe("isImageLine", () => {
-	describe("iTerm2 image protocol", () => {
-		it("should detect iTerm2 image escape sequence at start of line", () => {
-			// iTerm2 image escape sequence: ESC ]1337;File=...
-			const iterm2ImageLine = "\x1b]1337;File=size=100,100;inline=1:base64encodeddata==\x07";
-			assert.strictEqual(isImageLine(iterm2ImageLine), true);
-		});
-
-		it("should detect iTerm2 image escape sequence with text before it", () => {
-			// Simulating a line that has text then image data (bug scenario)
-			const lineWithTextAndImage = "Some text \x1b]1337;File=size=100,100;inline=1:base64data==\x07 more text";
-			assert.strictEqual(isImageLine(lineWithTextAndImage), true);
-		});
-
-		it("should detect iTerm2 image escape sequence in middle of long line", () => {
-			// Simulate a very long line with image data in the middle
-			const longLineWithImage =
-				"Text before image..." + "\x1b]1337;File=inline=1:verylongbase64data==" + "...text after";
-			assert.strictEqual(isImageLine(longLineWithImage), true);
-		});
-
-		it("should detect iTerm2 image escape sequence at end of line", () => {
-			const lineWithImageAtEnd = "Regular text ending with \x1b]1337;File=inline=1:base64data==\x07";
-			assert.strictEqual(isImageLine(lineWithImageAtEnd), true);
-		});
-
-		it("should detect minimal iTerm2 image escape sequence", () => {
-			const minimalImageLine = "\x1b]1337;File=:\x07";
-			assert.strictEqual(isImageLine(minimalImageLine), true);
-		});
-	});
-
 	describe("Kitty image protocol", () => {
 		it("should detect Kitty image escape sequence at start of line", () => {
 			// Kitty image escape sequence: ESC _G
@@ -130,7 +96,7 @@ describe("isImageLine", () => {
 			// This simulates the crash scenario: a line with 304,401 chars
 			// containing image escape sequences somewhere
 			const base64Char = "A".repeat(100); // 100 chars of base64-like data
-			const imageSequence = "\x1b]1337;File=size=800,600;inline=1:";
+			const imageSequence = "\x1b_Ga=T,f=100;";
 
 			// Build a long line with image sequence
 			const longLine =
@@ -146,13 +112,13 @@ describe("isImageLine", () => {
 		it("should detect image sequences when terminal doesn't support images", () => {
 			// The bug occurred when getImageEscapePrefix() returned null
 			// isImageLine should still detect image sequences regardless
-			const lineWithImage = "Read image file [image/jpeg]\x1b]1337;File=inline=1:base64data==\x07";
+			const lineWithImage = "Read image file [image/jpeg]\x1b_Ga=T;data\x1b\\";
 			assert.strictEqual(isImageLine(lineWithImage), true);
 		});
 
 		it("should detect image sequences with ANSI codes before them", () => {
 			// Text might have ANSI styling before image data
-			const lineWithAnsiAndImage = "\x1b[31mError output \x1b]1337;File=inline=1:image==\x07";
+			const lineWithAnsiAndImage = "\x1b[31mError output \x1b_Ga=T;data\x1b\\";
 			assert.strictEqual(isImageLine(lineWithAnsiAndImage), true);
 		});
 
@@ -178,12 +144,6 @@ describe("isImageLine", () => {
 			assert.strictEqual(isImageLine(cursorCodes), false);
 		});
 
-		it("should not detect images in lines with partial iTerm2 sequences", () => {
-			// Similar prefix but missing the complete sequence
-			const partialSequence = "Some text with ]1337;File but missing ESC at start";
-			assert.strictEqual(isImageLine(partialSequence), false);
-		});
-
 		it("should not detect images in lines with partial Kitty sequences", () => {
 			// Similar prefix but missing the complete sequence
 			const partialSequence = "Some text with _G but missing ESC at start";
@@ -201,13 +161,8 @@ describe("isImageLine", () => {
 	});
 
 	describe("Mixed content scenarios", () => {
-		it("should detect images when line has both Kitty and iTerm2 sequences", () => {
-			const mixedLine = "Kitty: \x1b_Ga=T...\x1b\\\x1b_Gm=i=1;\x1b\\ iTerm2: \x1b]1337;File=inline=1:data==\x07";
-			assert.strictEqual(isImageLine(mixedLine), true);
-		});
-
 		it("should detect image in line with multiple text and image segments", () => {
-			const complexLine = "Start \x1b]1337;File=img1==\x07 middle \x1b]1337;File=img2==\x07 end";
+			const complexLine = "Start \x1b_Ga=T;img1\x1b\\ middle \x1b_Ga=T;img2\x1b\\ end";
 			assert.strictEqual(isImageLine(complexLine), true);
 		});
 
@@ -234,7 +189,7 @@ describe("detectCapabilities", () => {
 			{ images: "kitty", trueColor: true, hyperlinks: true },
 		);
 		assert.deepStrictEqual(
-			withEnv({ TERM_PROGRAM: "iterm.app", PI_HYPERLINKS: "0", PI_IMAGE_PROTOCOL: "none", PI_TRUE_COLOR: "0" }, () =>
+			withEnv({ TERM_PROGRAM: "kitty", PI_HYPERLINKS: "0", PI_IMAGE_PROTOCOL: "none", PI_TRUE_COLOR: "0" }, () =>
 				detectCapabilities(),
 			),
 			{ images: null, trueColor: false, hyperlinks: false },
@@ -302,7 +257,7 @@ describe("detectCapabilities", () => {
 	});
 
 	it("checks tmux capability when TERM starts with 'tmux'", () => {
-		withEnv({ TERM: "tmux-256color", TERM_PROGRAM: "iterm.app" }, () => {
+		withEnv({ TERM: "tmux-256color", TERM_PROGRAM: "kitty" }, () => {
 			const caps = detectCapabilities(() => true);
 			assert.strictEqual(caps.hyperlinks, true);
 			assert.strictEqual(caps.images, null);
@@ -444,13 +399,6 @@ describe("detectCapabilities", () => {
 		);
 	});
 
-	it("enables hyperlinks for iTerm2", () => {
-		withEnv({ TERM_PROGRAM: "iterm.app" }, () => {
-			const caps = detectCapabilities();
-			assert.strictEqual(caps.hyperlinks, true);
-		});
-	});
-
 	it("enables hyperlinks for VSCode", () => {
 		withEnv({ TERM_PROGRAM: "vscode" }, () => {
 			const caps = detectCapabilities();
@@ -473,28 +421,10 @@ describe("detectCapabilities", () => {
 		});
 	});
 
-	it("enables truecolor and hyperlinks for Windows Terminal outside multiplexers", () => {
-		withEnv({ WT_SESSION: "session", TERM: "xterm-256color" }, () => {
-			const caps = detectCapabilities();
-			assert.strictEqual(caps.trueColor, true);
-			assert.strictEqual(caps.hyperlinks, true);
-			assert.strictEqual(caps.images, null);
-		});
-	});
-
 	it("enables truecolor without hyperlinks for JetBrains terminal", () => {
 		withEnv({ TERMINAL_EMULATOR: "JetBrains-JediTerm", TERM: "xterm-256color" }, () => {
 			const caps = detectCapabilities();
 			assert.strictEqual(caps.trueColor, true);
-			assert.strictEqual(caps.hyperlinks, false);
-			assert.strictEqual(caps.images, null);
-		});
-	});
-
-	it("does not inherit Windows Terminal truecolor through tmux", () => {
-		withEnv({ WT_SESSION: "session", TMUX: "/tmp/tmux-1000/default,1234,0", TERM: "tmux-256color" }, () => {
-			const caps = detectCapabilities(() => false);
-			assert.strictEqual(caps.trueColor, false);
 			assert.strictEqual(caps.hyperlinks, false);
 			assert.strictEqual(caps.images, null);
 		});
@@ -513,13 +443,6 @@ describe("detectCapabilities", () => {
 		withEnv({ TERM: "xterm-direct" }, () => {
 			assert.strictEqual(detectCapabilities(() => false).trueColor, true);
 		});
-	});
-});
-
-describe("iTerm2 image encoding", () => {
-	it("includes the decoded payload size in OSC 1337 metadata", () => {
-		const sequence = encodeITerm2("AAAA", { width: 2, height: "auto" });
-		assert.strictEqual(sequence, "\x1b]1337;File=inline=1;size=3;width=2;height=auto:AAAA\x07");
 	});
 });
 
@@ -711,7 +634,7 @@ describe("Kitty image cursor movement", () => {
 	});
 });
 
-// #8938: reduce Kitty placement distortion without shrinking iTerm2 reservations.
+// #8938: reduce Kitty placement distortion.
 describe("image cell sizing", () => {
 	afterEach(() => {
 		resetCapabilitiesCache();
@@ -812,39 +735,6 @@ describe("image cell sizing", () => {
 				assert.strictEqual(result.rows, 10);
 				assert.ok(result.sequence.includes(`,c=${columns},r=10;`));
 			}
-		});
-	});
-
-	describe("iTerm2", () => {
-		beforeEach(() => {
-			setCapabilities({ images: "iterm2", trueColor: true, hyperlinks: true });
-		});
-
-		it("keeps iTerm2's ceiling width when height-limited", () => {
-			setCellDimensions({ widthPx: 14, heightPx: 28 });
-			const result = renderImage("AAAA", { widthPx: 400, heightPx: 900 }, { maxWidthCells: 30, maxHeightCells: 15 });
-			assert.ok(result);
-			assert.strictEqual(result.columns, 14);
-			assert.strictEqual(result.rows, 15);
-			assert.strictEqual(result.sequence, "\x1b]1337;File=inline=1;size=3;width=14;height=auto:AAAA\x07");
-		});
-
-		it("keeps iTerm2's ceiling-based reserved lines and cursor offset", () => {
-			setCellDimensions({ widthPx: 9, heightPx: 18 });
-			const image = new Image(
-				"AAAA",
-				"image/png",
-				{ fallbackColor: (value) => value },
-				{ maxWidthCells: 60 },
-				{ widthPx: 615, heightPx: 86 },
-			);
-			assert.deepStrictEqual(image.render(62), [
-				"",
-				"",
-				"",
-				"",
-				"\x1b[4A\x1b]1337;File=inline=1;size=3;width=60;height=auto:AAAA\x07",
-			]);
 		});
 	});
 });
@@ -955,11 +845,9 @@ describe("Image transcoding", () => {
 		assert.strictEqual(calls.filter((data) => data === jpeg).length, 1);
 	});
 
-	it("does not convert PNG data or iTerm2 output", () => {
+	it("does not convert PNG data", () => {
 		setImageTranscoder(transcode);
 		assert.ok(render(png, "image/png")[0].includes(`;${png}\x1b\\`));
-		setCapabilities({ images: "iterm2", trueColor: true, hyperlinks: true });
-		assert.ok(render(jpeg, "image/jpeg").at(-1)?.endsWith(`:${jpeg}\x07`));
 		assert.deepStrictEqual(calls, []);
 	});
 });

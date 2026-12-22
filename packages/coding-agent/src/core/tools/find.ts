@@ -1,6 +1,5 @@
 import { createInterface } from "node:readline";
 import { spawn } from "child_process";
-import { Minimatch } from "minimatch";
 import path from "path";
 import { type Static, Type } from "typebox";
 import { ensureTool } from "../../utils/tools-manager.ts";
@@ -218,9 +217,7 @@ export function createFindToolDefinition(
 
 						// fd --glob matches against the basename unless --full-path is set; in --full-path
 						// mode it matches against the absolute candidate path.
-						// On Windows `\` is a path separator, so native patterns like 'src\**\*.ts' are
-						// normalized to '/' (#9262). On POSIX `\` stays a glob escape character.
-						let effectivePattern = process.platform === "win32" ? pattern.replaceAll("\\", "/") : pattern;
+						let effectivePattern = pattern;
 						// fd's full paths never contain "/./", so "./src/*.ts" would find nothing; drop the "./".
 						effectivePattern = effectivePattern.replace(/^(?:\.\/)+/, "");
 						const isPathPattern = effectivePattern.includes("/");
@@ -230,37 +227,15 @@ export function createFindToolDefinition(
 						// 'src/*.ts' finds 'src/a.ts' but not 'pkg/src/b.ts'; '**/src/*.ts' finds both.
 						// Absolute patterns are matched as given.
 						const isRelativePathPattern = isPathPattern && !path.isAbsolute(effectivePattern);
-						// fd before 10.5.1 never matches --full-path globs on Windows, and workarounds for that
-						// break on fd 10.5.1 (sharkdp/fd#2067). pi cannot rely on either fd version, so on
-						// Windows fd lists every entry and minimatch matches path patterns against the path
-						// relative to the search path, or the absolute path for absolute patterns. The options
-						// keep fd's glob behavior: `*` matches dotfiles, `+(a|b)` is literal, and smart case.
-						// A trailing '/**' becomes '/**/*' because minimatch's 'src/**' also matches 'src'
-						// itself and fd's does not.
-						const windowsPathMatcher =
-							process.platform === "win32" && isPathPattern
-								? new Minimatch(effectivePattern.replace(/\/\*\*$/, "/**/*"), {
-										dot: true,
-										noext: true,
-										nocase: ignoreCase,
-									})
-								: undefined;
-						if (windowsPathMatcher) {
-							args.push("--", "", searchPath);
-						} else {
-							// One result past the limit tells "exactly N matches" apart from "more than N" (#7121).
-							args.push("--glob", "--max-results", String(effectiveLimit + 1));
-							if (isPathPattern) args.push("--full-path");
-							if (isRelativePathPattern) {
-								// fd matches the absolute path, so the pattern is prefixed with the glob-escaped
-								// search path. Smart case is decided by the user's pattern, not by the search
-								// path's letters, so it is set explicitly.
-								const escapedRoot = searchPath.replace(/\/+$/, "").replace(/[\\*?[\]{}]/g, "\\$&");
-								effectivePattern = `${escapedRoot}/${effectivePattern}`;
-								if (ignoreCase) args.push("--ignore-case");
-							}
-							args.push("--", effectivePattern, searchPath);
+						// One result past the limit distinguishes exactly N matches from more than N.
+						args.push("--glob", "--max-results", String(effectiveLimit + 1));
+						if (isPathPattern) args.push("--full-path");
+						if (isRelativePathPattern) {
+							const escapedRoot = searchPath.replace(/\/+$/, "").replace(/[\\*?[\]{}]/g, "\\$&");
+							effectivePattern = `${escapedRoot}/${effectivePattern}`;
+							if (ignoreCase) args.push("--ignore-case");
 						}
+						args.push("--", effectivePattern, searchPath);
 
 						// An abort during the .git lookup above already rejected the call, but there was no
 						// child to stop yet. Do not start fd.
@@ -294,11 +269,8 @@ export function createFindToolDefinition(
 							const line = rawLine.replace(/\r$/, "").trim();
 							if (!line) return;
 							const result = relativizeFindResultPath(line, searchPath);
-							if (windowsPathMatcher && !windowsPathMatcher.match(isRelativePathPattern ? result : line)) return;
 							if (resultCount === effectiveLimit) {
 								resultLimitReached = true;
-								// Without --max-results, fd keeps listing after the limit.
-								if (windowsPathMatcher) stopChild?.();
 								return;
 							}
 							resultCount++;

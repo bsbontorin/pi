@@ -11,21 +11,6 @@ const REFERENCE_GAP_MS = 100;
 const MAX_AUTO_LINES = 6;
 
 /**
- * Local macOS terminals receive wheel and trackpad deltas that the OS has already accelerated,
- * and they emit one event per line. Other platforms, and SSH sessions where the client platform
- * is unknown, usually send one event per wheel notch.
- */
-function terminalAcceleratesWheel(): boolean {
-	const env = process.env;
-	return (
-		process.platform === "darwin" &&
-		env.SSH_CONNECTION === undefined &&
-		env.SSH_CLIENT === undefined &&
-		env.SSH_TTY === undefined
-	);
-}
-
-/**
  * Converts wheel events into line counts.
  *
  * In `"auto"` mode on terminals that do not accelerate wheel input, the count follows event
@@ -40,7 +25,7 @@ export class WheelScrollAccelerator {
 	private averageGap: number | undefined;
 	private carry = 0;
 
-	constructor(lines: WheelScrollLines = "auto", accelerate = !terminalAcceleratesWheel()) {
+	constructor(lines: WheelScrollLines = "auto", accelerate = true) {
 		this.lines = lines;
 		this.accelerate = accelerate;
 	}

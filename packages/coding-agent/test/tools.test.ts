@@ -724,15 +724,14 @@ describe("Coding Agent Tools", () => {
 			expect(getShellConfigSpy).toHaveBeenCalledWith("/custom/bash");
 		});
 
-		// On Windows only: there a lookup may start where.exe and git; on Unix it stays an access() call per command.
-		it("should look the shell up once per operations instance on Windows, per command elsewhere", async () => {
+		it("should look the shell up per command", async () => {
 			const getShellConfigSpy = vi
 				.spyOn(shellModule, "getShellConfig")
 				.mockReturnValue({ shell: process.execPath, args: ["-e", ""] });
 			const ops = createLocalBashOperations();
 			await ops.exec("first", testDir, { onData: () => {} });
 			await ops.exec("second", testDir, { onData: () => {} });
-			expect(getShellConfigSpy).toHaveBeenCalledTimes(process.platform === "win32" ? 1 : 2);
+			expect(getShellConfigSpy).toHaveBeenCalledTimes(2);
 		});
 
 		it("should send commands over stdin when shell resolution requires it", async () => {
@@ -745,7 +744,7 @@ describe("Coding Agent Tools", () => {
 				commandTransport: "stdin",
 			});
 			const chunks: Buffer[] = [];
-			const ops = createLocalBashOperations({ shellPath: "C:\\Windows\\System32\\bash.exe" });
+			const ops = createLocalBashOperations({ shellPath: "/bin/bash" });
 			const nameExpansion = "$" + "{name}";
 			const countExpansion = "$" + "{count}";
 			const iExpansion = "$" + "{i}";
@@ -757,32 +756,6 @@ describe("Coding Agent Tools", () => {
 
 			expect(result.exitCode).toBe(0);
 			expect(Buffer.concat(chunks).toString("utf-8")).toBe(command);
-		});
-
-		it("should resolve legacy WSL bash.exe to stdin command transport", () => {
-			if (process.platform === "win32") return;
-			const originalCwd = process.cwd();
-			const platformDescriptor = Object.getOwnPropertyDescriptor(process, "platform");
-			const shellPath = "C:\\Windows\\System32\\bash.exe";
-			writeFileSync(join(testDir, shellPath), "");
-			try {
-				process.chdir(testDir);
-				Object.defineProperty(process, "platform", {
-					configurable: true,
-					value: "win32",
-				});
-
-				expect(shellModule.getShellConfig(shellPath)).toEqual({
-					shell: shellPath,
-					args: ["-s"],
-					commandTransport: "stdin",
-				});
-			} finally {
-				process.chdir(originalCwd);
-				if (platformDescriptor) {
-					Object.defineProperty(process, "platform", platformDescriptor);
-				}
-			}
 		});
 
 		it("should prepend command prefix when configured", async () => {

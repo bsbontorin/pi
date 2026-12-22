@@ -1,12 +1,7 @@
 import assert from "node:assert";
 import { describe, it, mock } from "node:test";
 import { setKittyProtocolActive } from "../src/keys.ts";
-import {
-	normalizeAppleTerminalInput,
-	normalizeNativeShiftEnterInput,
-	ProcessTerminal,
-	resolveEscapeTimeoutMs,
-} from "../src/terminal.ts";
+import { ProcessTerminal, resolveEscapeTimeoutMs } from "../src/terminal.ts";
 
 describe("resolveEscapeTimeoutMs", () => {
 	it("uses PI_TUI_ESC_TIMEOUT when configured", () => {
@@ -28,51 +23,6 @@ describe("resolveEscapeTimeoutMs", () => {
 
 	it("defaults to 10ms otherwise", () => {
 		assert.equal(resolveEscapeTimeoutMs({}), 10);
-	});
-});
-
-describe("normalizeNativeShiftEnterInput", () => {
-	it("rewrites Return to CSI-u Shift+Enter when native Shift detection is enabled and Shift is pressed", () => {
-		assert.equal(normalizeNativeShiftEnterInput("\r", true, true), "\x1b[13;2u");
-	});
-
-	it("rewrites ESC+CR to CSI-u Shift+Enter when Shift is pressed", () => {
-		// #11559
-		assert.equal(normalizeNativeShiftEnterInput("\x1b\r", true, true), "\x1b[13;2u");
-		assert.equal(normalizeNativeShiftEnterInput("\x1b\r", true, false), "\x1b\r");
-		assert.equal(normalizeNativeShiftEnterInput("\x1b\r", false, true), "\x1b\r");
-	});
-
-	it("leaves Return unchanged when native Shift detection is disabled", () => {
-		assert.equal(normalizeNativeShiftEnterInput("\r", false, true), "\r");
-	});
-
-	it("leaves Return unchanged when Shift is not pressed", () => {
-		assert.equal(normalizeNativeShiftEnterInput("\r", true, false), "\r");
-	});
-
-	it("leaves non-Return input unchanged", () => {
-		assert.equal(normalizeNativeShiftEnterInput("\x1b[13;2u", true, true), "\x1b[13;2u");
-		assert.equal(normalizeNativeShiftEnterInput("a", true, true), "a");
-	});
-});
-
-describe("normalizeAppleTerminalInput", () => {
-	it("rewrites Apple Terminal Return to CSI-u Shift+Enter when Shift is pressed", () => {
-		assert.equal(normalizeAppleTerminalInput("\r", true, true), "\x1b[13;2u");
-	});
-
-	it("leaves Apple Terminal Return unchanged when Shift is not pressed", () => {
-		assert.equal(normalizeAppleTerminalInput("\r", true, false), "\r");
-	});
-
-	it("leaves non-Apple Terminal Return unchanged when Shift is pressed", () => {
-		assert.equal(normalizeAppleTerminalInput("\r", false, true), "\r");
-	});
-
-	it("leaves non-Return input unchanged", () => {
-		assert.equal(normalizeAppleTerminalInput("\x1b[13;2u", true, true), "\x1b[13;2u");
-		assert.equal(normalizeAppleTerminalInput("a", true, true), "a");
 	});
 });
 

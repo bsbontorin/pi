@@ -20,18 +20,7 @@ If you use an agent, run it from the `pi` root directory so it picks up `AGENTS.
 
 ## Contribution Gate
 
-All issues and PRs from new contributors are auto-closed by default.
-
-Issues submitted Friday through Sunday are not guaranteed to be reviewed.  If something is urgent, ask on Discord: https://discord.com/invite/3cU7Bz4UPx
-
-Maintainers review auto-closed issues daily and reopen worthwhile ones. Issues that do not meet the quality bar below will not be reopened or receive a reply.
-
-Approval happens through maintainer replies on issues:
-
-- `lgtmi`: your future issues will not be auto-closed
-- `lgtm`: your future issues and PRs will not be auto-closed
-
-The command must be at the start of the reply (optionally after one or more `@username` mentions) or at the end. `lgtmi` does not grant rights to submit PRs. Only `lgtm` grants rights to submit PRs.
+Pull requests are checked for contributor access. Owners, collaborators with write access and contributors listed in `.github/APPROVED_CONTRIBUTORS` may submit them. A maintainer can approve an additional contributor through a pull request to that file.
 
 ## Quality Bar For Issues
 
@@ -45,7 +34,7 @@ If you open an issue, keep it short, concrete, and worth reading.
 - Explain why it matters.
 - If you want to implement the change yourself, say so.
 
-If the issue is real and written well, a maintainer may reopen it or reply with `lgtmi` or `lgtm` in the command position described above.
+A maintainer can review well-described issues when available.
 
 ## Blocking
 
@@ -55,7 +44,7 @@ If you send a large volume of issues through automation, your GitHub account wil
 
 ## Before Submitting a PR
 
-Do not open a PR unless you have already been approved by a maintainer using `lgtm` in the command position described above.
+Open the PR against the branch configured by the `TARGET` repository variable. The source branch and each commit message must be UUID v4 values, and the PR title must match the source branch name.
 
 Before submitting a PR:
 

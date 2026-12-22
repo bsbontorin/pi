@@ -1,6 +1,6 @@
 import { existsSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { isAbsolute, join, resolve as nodeResolvePath, posix, relative, sep, win32 } from "node:path";
+import { isAbsolute, join, resolve as nodeResolvePath, relative, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { spawnProcessSync } from "./child-process.ts";
 
@@ -27,25 +27,9 @@ export function canonicalizePath(path: string): string {
 	}
 }
 
-/**
- * Key for comparing filesystem paths: the resolved absolute path, case-folded
- * on Windows because Windows paths are case-insensitive (`c:\Users` and
- * `C:\Users` are the same directory). NTFS can enable per-directory case
- * sensitivity, but it is rarely used outside WSL interop, so it is ignored
- * here (https://learn.microsoft.com/en-us/windows/wsl/case-sensitivity).
- * Does not touch the filesystem; call `canonicalizePath` first when symlinks
- * must compare equal. Use only for comparison, never for display or
- * filesystem access.
- */
+/** Resolve a path for comparison; canonicalize it first when symlinks must compare equal. */
 export function getPathComparisonKey(path: string): string {
-	const pathApi = getPlatformPathApi();
-	const resolvedPath = pathApi.resolve(path);
-	return pathApi === win32 ? resolvedPath.toLowerCase() : resolvedPath;
-}
-
-/** `node:path` rules for the current platform, read at call time so tests can simulate Windows. */
-function getPlatformPathApi(): typeof win32 {
-	return process.platform === "win32" ? win32 : posix;
+	return nodeResolvePath(path);
 }
 
 /** True when both paths name the same location (see `getPathComparisonKey`). */
@@ -58,17 +42,14 @@ export function isPathWithin(parent: string, child: string): boolean {
 	const parentKey = getPathComparisonKey(parent);
 	const childKey = getPathComparisonKey(child);
 	if (childKey === parentKey) return true;
-	// Filesystem roots (`/`, `C:\`) already end with a separator.
-	const pathSep = getPlatformPathApi().sep;
-	return childKey.startsWith(parentKey.endsWith(pathSep) ? parentKey : `${parentKey}${pathSep}`);
+	return childKey.startsWith(parentKey.endsWith(sep) ? parentKey : `${parentKey}${sep}`);
 }
 
 /** Replace a leading home directory with `~` for display. Relative paths are returned unchanged. */
 export function shortenHomePath(path: string, homeDir: string = homedir()): string {
-	const pathApi = getPlatformPathApi();
-	if (!homeDir || !pathApi.isAbsolute(path) || !isPathWithin(homeDir, path)) return path;
-	const relativePath = pathApi.relative(homeDir, path);
-	return relativePath ? `~${pathApi.sep}${relativePath}` : "~";
+	if (!homeDir || !isAbsolute(path) || !isPathWithin(homeDir, path)) return path;
+	const relativePath = relative(homeDir, path);
+	return relativePath ? `~${sep}${relativePath}` : "~";
 }
 
 export function getFileRevision(path: string): string | undefined {
@@ -102,25 +83,13 @@ export function isLocalPath(value: string): boolean {
 	return true;
 }
 
-/** Convert Git Bash, MSYS, Cygwin, and WSL drive paths to a form native Windows APIs accept. */
-export function normalizeWindowsShellPath(filePath: string): string {
-	if (!filePath.startsWith("/") || filePath.startsWith("//") || filePath.includes("\\")) return filePath;
-	const match = filePath.match(/^\/(?:mnt\/|cygdrive\/)?([a-z])(?:\/(.*))?$/i);
-	if (!match) return filePath;
-	const suffix = match[2]?.replaceAll("/", "\\");
-	return `${match[1].toUpperCase()}:\\${suffix ?? ""}`;
-}
-
 export function normalizePath(input: string, options: PathInputOptions = {}): string {
-	let normalized = options.trim ? input.trim() : input;
-	if (process.platform === "win32") {
-		normalized = normalizeWindowsShellPath(normalized);
-	}
+	const normalized = options.trim ? input.trim() : input;
 
 	if (options.expandTilde ?? true) {
 		const home = options.homeDir ?? homedir();
 		if (normalized === "~") return home;
-		if (normalized.startsWith("~/") || (process.platform === "win32" && normalized.startsWith("~\\"))) {
+		if (normalized.startsWith("~/")) {
 			return join(home, normalized.slice(2));
 		}
 	}
@@ -165,18 +134,8 @@ export function resolveLinkUrl(href: string, cwd: string): string | undefined {
 }
 
 export function markPathIgnoredByCloudSync(path: string): void {
-	const attrs =
-		process.platform === "darwin"
-			? ["com.dropbox.ignored", "com.apple.fileprovider.ignore#P"]
-			: process.platform === "linux"
-				? ["user.com.dropbox.ignored"]
-				: [];
-
-	for (const attr of attrs) {
-		if (process.platform === "darwin") {
-			spawnProcessSync("xattr", ["-w", attr, "1", path], { encoding: "utf-8", stdio: "ignore" });
-		} else {
-			spawnProcessSync("setfattr", ["-n", attr, "-v", "1", path], { encoding: "utf-8", stdio: "ignore" });
-		}
-	}
+	spawnProcessSync("setfattr", ["-n", "user.com.dropbox.ignored", "-v", "1", path], {
+		encoding: "utf-8",
+		stdio: "ignore",
+	});
 }

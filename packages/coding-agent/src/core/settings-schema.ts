@@ -97,9 +97,7 @@ const TerminalSettingsSchema = Type.Object({
 		}),
 	),
 	hyperlinks: Type.Optional(Type.Union([Type.Boolean(), Type.Literal("auto")])),
-	images: Type.Optional(
-		Type.Union([Type.Literal("kitty"), Type.Literal("iterm2"), Type.Literal("auto"), Type.Literal(false)]),
-	),
+	images: Type.Optional(Type.Union([Type.Literal("kitty"), Type.Literal("auto"), Type.Literal(false)])),
 	trueColor: Type.Optional(Type.Union([Type.Boolean(), Type.Literal("auto")])),
 });
 
@@ -284,7 +282,7 @@ export const SettingsSchema = Type.Object(
 		),
 		shellPath: Type.Optional(
 			Type.String({
-				description: "Custom shell path, for example for Cygwin on Windows, with support for leading ~ expansion.",
+				description: "Custom shell path with support for leading ~ expansion.",
 			}),
 		),
 		quietStartup: Type.Optional(

@@ -1,8 +1,6 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { setKittyProtocolActive } from "./keys.ts";
-import { isNativeModifierPressed } from "./native-modifiers.ts";
-import { getNativePlatformHelper } from "./native-platform.ts";
 import {
 	formatProgramStatus,
 	isProgramStatusReply,
@@ -15,7 +13,6 @@ import { replaceControlCharacters } from "./utils.ts";
 const TERMINAL_PROGRESS_KEEPALIVE_MS = 1000;
 const TERMINAL_PROGRESS_ACTIVE_SEQUENCE = "\x1b]9;4;3\x07";
 const TERMINAL_PROGRESS_CLEAR_SEQUENCE = "\x1b]9;4;0\x07";
-const NATIVE_SHIFT_ENTER_SEQUENCE = "\x1b[13;2u";
 const DESIRED_KITTY_KEYBOARD_PROTOCOL_FLAGS = 7;
 const KEYBOARD_PROTOCOL_RESPONSE_FRAGMENT_TIMEOUT_MS = 150;
 const KITTY_KEYBOARD_PROTOCOL_QUERY = `\x1b[>${DESIRED_KITTY_KEYBOARD_PROTOCOL_FLAGS}u\x1b[?u`;
@@ -42,42 +39,18 @@ function isKeyboardProtocolNegotiationSequencePrefix(sequence: string): boolean 
 	return sequence === "\x1b[" || /^\x1b\[\?[\d;]*$/.test(sequence);
 }
 
-export function isAppleTerminalSession(): boolean {
-	return process.platform === "darwin" && process.env.TERM_PROGRAM === "Apple_Terminal";
-}
-
 /**
  * Refresh terminal dimensions on POSIX platforms by sending SIGWINCH to this process.
  * Best-effort: some environments (restricted seccomp or LSM policies) return EACCES
  * for `kill(2)`; in that case the dimensions refresh is skipped rather than crashing.
  */
 export function refreshTerminalDimensions(): void {
-	if (process.platform === "win32" || process.pid <= 0) return;
+	if (process.pid <= 0) return;
 	try {
 		process.kill(process.pid, "SIGWINCH");
 	} catch {
 		// Signal delivery not permitted in this environment; ignore.
 	}
-}
-
-// Some Apple Terminal setups send ESC+CR (Alt+Enter) for Shift+Enter (#11559).
-function isNativeShiftEnterCandidate(data: string): boolean {
-	return data === "\r" || data === "\x1b\r";
-}
-
-export function normalizeNativeShiftEnterInput(
-	data: string,
-	shouldDetectNativeShiftEnter: boolean,
-	isShiftPressed: boolean,
-): string {
-	if (shouldDetectNativeShiftEnter && isNativeShiftEnterCandidate(data) && isShiftPressed) {
-		return NATIVE_SHIFT_ENTER_SEQUENCE;
-	}
-	return data;
-}
-
-export function normalizeAppleTerminalInput(data: string, isAppleTerminal: boolean, isShiftPressed: boolean): string {
-	return normalizeNativeShiftEnterInput(data, isAppleTerminal, isShiftPressed);
 }
 
 /**
@@ -225,12 +198,6 @@ export class ProcessTerminal implements Terminal {
 		// Refresh terminal dimensions - they may be stale after suspend/resume
 		// (SIGWINCH is lost while process is stopped). Unix only, best-effort.
 		refreshTerminalDimensions();
-
-		// On Windows, enable ENABLE_VIRTUAL_TERMINAL_INPUT so the console sends
-		// VT escape sequences (e.g. \x1b[Z for Shift+Tab) instead of raw console
-		// events that lose modifier information. Must run AFTER setRawMode(true)
-		// since that resets console mode flags.
-		this.enableWindowsVTInput();
 
 		// Query Kitty keyboard protocol and fall back to modifyOtherKeys when DA confirms no Kitty response.
 		// See: https://sw.kovidgoyal.net/kitty/keyboard-protocol/
@@ -402,15 +369,7 @@ export class ProcessTerminal implements Terminal {
 	}
 
 	private forwardInputSequence(sequence: string): void {
-		if (!this.inputHandler) return;
-		const shouldDetectNativeShiftEnter =
-			isNativeShiftEnterCandidate(sequence) && (isAppleTerminalSession() || process.platform === "win32");
-		const input = normalizeNativeShiftEnterInput(
-			sequence,
-			shouldDetectNativeShiftEnter,
-			shouldDetectNativeShiftEnter && isNativeModifierPressed("shift"),
-		);
-		this.inputHandler(input);
+		this.inputHandler?.(sequence);
 	}
 
 	private enableModifyOtherKeys(): void {
@@ -423,21 +382,6 @@ export class ProcessTerminal implements Terminal {
 		if (!this._modifyOtherKeysActive) return;
 		process.stdout.write("\x1b[>4;0m");
 		this._modifyOtherKeysActive = false;
-	}
-
-	/**
-	 * On Windows, add ENABLE_VIRTUAL_TERMINAL_INPUT (0x0200) to the stdin
-	 * console handle so the terminal sends VT sequences for modified keys
-	 * (e.g. \x1b[Z for Shift+Tab). Without this, libuv's ReadConsoleInputW
-	 * discards modifier state and Shift+Tab arrives as plain \t.
-	 */
-	private enableWindowsVTInput(): void {
-		if (process.platform !== "win32") return;
-		try {
-			getNativePlatformHelper()?.enableVirtualTerminalInput?.();
-		} catch {
-			// Native helper not available — Shift+Tab won't be distinguishable from Tab.
-		}
 	}
 
 	async drainInput(maxMs = 1000, idleMs = 50): Promise<void> {
@@ -540,7 +484,7 @@ export class ProcessTerminal implements Terminal {
 		if (this._modifyOtherKeysActive) sequence += "\x1b[>4;0m";
 		sequence += after;
 		try {
-			// process.stdout.write() may be asynchronous (e.g. Windows TTYs) and would not flush during exit.
+			// process.stdout.write() may be asynchronous and would not flush during exit.
 			fs.writeSync(process.stdout.fd, sequence);
 		} catch {
 			// The terminal may already be gone.

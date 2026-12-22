@@ -6,15 +6,9 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
-#ifdef _WIN32
-#include <windows.h>
-#define PI_NAPI_CALL __cdecl
-#define PI_NAPI_EXPORT __declspec(dllexport)
-#else
 #include <dlfcn.h>
 #define PI_NAPI_CALL
 #define PI_NAPI_EXPORT __attribute__((visibility("default")))
-#endif
 
 #define NAPI_AUTO_LENGTH ((size_t)-1)
 
@@ -46,15 +40,7 @@ typedef int (PI_NAPI_CALL *napi_set_element_fn)(napi_env, napi_value, uint32_t, 
 typedef int (PI_NAPI_CALL *napi_throw_error_fn)(napi_env, const char*, const char*);
 
 static void* node_symbol(const char* name) {
-#ifdef _WIN32
-    HMODULE module = GetModuleHandleA(0);
-    void* proc = module ? (void*)GetProcAddress(module, name) : 0;
-    if (proc) return proc;
-    module = GetModuleHandleA("node.dll");
-    return module ? (void*)GetProcAddress(module, name) : 0;
-#else
     return dlsym(RTLD_DEFAULT, name);
-#endif
 }
 
 static napi_value undefined_value(napi_env env) {

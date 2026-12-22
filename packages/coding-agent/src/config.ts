@@ -1,7 +1,7 @@
 import { accessSync, constants, existsSync, readFileSync, realpathSync } from "fs";
 import { createRequire } from "module";
 import { homedir } from "os";
-import { basename, dirname, join, resolve, sep, win32 } from "path";
+import { basename, dirname, join, resolve, sep } from "path";
 import { fileURLToPath } from "url";
 import { spawnProcessSync } from "./utils/child-process.ts";
 import { normalizePath, pathsEqual } from "./utils/paths.ts";
@@ -101,7 +101,7 @@ export function detectInstallMethod(): InstallMethod {
 
 function getInferredNpmInstall(): { root: string; prefix: string } | undefined {
 	const packageDir = getPackageDir();
-	const path = process.platform === "win32" || packageDir.includes("\\") ? win32 : { basename, dirname };
+	const path = { basename, dirname };
 	const parent = path.dirname(packageDir);
 	let root: string | undefined;
 	if (path.basename(parent).startsWith("@") && path.basename(path.dirname(parent)) === "node_modules") {
@@ -112,9 +112,6 @@ function getInferredNpmInstall(): { root: string; prefix: string } | undefined {
 	if (!root) return undefined;
 	const rootParent = path.dirname(root);
 	if (path.basename(rootParent) === "lib") return { root, prefix: path.dirname(rootParent) };
-	// Windows global npm prefixes use `<prefix>\\node_modules`, which is
-	// indistinguishable from local project installs by path shape alone. Do not
-	// infer unsupported Windows custom prefixes without `npm root -g` evidence.
 	return undefined;
 }
 
@@ -269,9 +266,6 @@ function normalizeExistingPathForComparison(path: string, resolveSymlinks: boole
 		} catch {
 			return undefined;
 		}
-	}
-	if (process.platform === "win32") {
-		normalizedPath = normalizedPath.toLowerCase();
 	}
 	return normalizedPath;
 }
@@ -526,9 +520,7 @@ export function resolveCodemodeWorkerSpecifier(
 	runtime: "bun-binary" | "bundled-node" | "unbundled",
 	moduleUrl: string,
 ): string | URL | undefined {
-	// Bun embeds explicit source entrypoints, but on Windows Bun 1.3 cannot map an absolute
-	// B:\~BUN URL back to one. A relative string with the original source extension works on
-	// every Bun platform.
+	// Bun embeds explicit source entrypoints; use the relative source path.
 	if (runtime === "bun-binary") return "./src/extensions/codemode/worker.ts";
 	if (runtime === "bundled-node") return new URL("./codemode-worker.js", moduleUrl);
 	return undefined;

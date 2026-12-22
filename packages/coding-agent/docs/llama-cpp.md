@@ -4,10 +4,7 @@ Pi supports the [llama.cpp](https://llama.app) router server. The router discove
 
 ## Install llama.cpp
 
-You can easily install llama.cpp on your machine:
-
-- **Mac and Windows**: install the [Llama app](https://llama.app), a minimalist desktop app that sits on your system tray
-- **Linux (or if you only want the command line)**: one-line install command:
+Install llama.cpp for Linux:
 
 ```bash
 curl -LsSf https://llama.app/install.sh | sh
@@ -23,9 +20,7 @@ See the [official install page](https://llama.app/docs/installation) for other i
 
 ## Start the router
 
-If you installed the desktop app, `llama serve` is already running. You can check by browsing the model list on [localhost:9931](http://localhost:9931/v1/models).
-
-If not, start `llama serve` without `--model`, `-m`, or `-hf`. Passing a model starts single-model mode instead of router mode. See the [llama.cpp server guide](https://llama.app/docs/serve#serving-multiple-models-router-mode) for router configuration.
+Start `llama serve` without `--model`, `-m`, or `-hf`. Passing a model starts single-model mode instead of router mode. See the [llama.cpp server guide](https://llama.app/docs/serve#serving-multiple-models-router-mode) for router configuration.
 
 You have two options:
 - Automatic loading: by default, models load on demand.

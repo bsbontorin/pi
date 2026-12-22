@@ -136,10 +136,9 @@ export function createLocalShellOperations(shellName: string, resolveShellConfig
 				transport === "argv" ? [...shellConfig.args, command] : shellConfig.args,
 				{
 					cwd,
-					detached: process.platform !== "win32",
+					detached: true,
 					env: transport === "env" ? { ...shellEnv, [SHELL_COMMAND_ENV_VAR]: command } : shellEnv,
 					stdio: [commandFromStdin ? "pipe" : "ignore", "pipe", "pipe"],
-					windowsHide: true,
 				},
 			);
 			if (commandFromStdin) {
@@ -166,7 +165,7 @@ export function createLocalShellOperations(shellName: string, resolveShellConfig
 						timedOut = true;
 						exitedBeforeDeadlineAfterMs = shellExitedAfterMs;
 						// Also when the shell already exited: on Unix the group kill still reaches background
-						// processes holding the pipes. Windows cannot find them once the shell pid is gone.
+						// processes holding the pipes.
 						if (child.pid) killProcessTree(child.pid);
 					}, timeoutMs);
 				}

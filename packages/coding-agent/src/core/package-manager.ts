@@ -15,7 +15,7 @@ import {
 import { homedir } from "node:os";
 
 function getEnv(): NodeJS.ProcessEnv {
-	if (process.platform !== "linux" || Object.keys(process.env).length > 0) {
+	if (Object.keys(process.env).length > 0) {
 		return process.env;
 	}
 	try {
@@ -2186,10 +2186,7 @@ export class DefaultPackageManager implements PackageManager {
 	}
 
 	private async cleanAndInstallGitDependencies(targetDir: string, markerPath: string): Promise<void> {
-		// Clean untracked files (extensions should be pristine). On Windows, files loaded by
-		// another process (e.g. a native module of this extension in another pi session) cannot
-		// be deleted, so git clean fails. Still install dependencies for the new commit, but keep
-		// the marker so the next update retries the clean.
+		// Clean untracked files; retain the marker if cleaning fails so the next update retries.
 		let cleaned = true;
 		try {
 			await this.runCommand("git", ["clean", "-fdx"], { cwd: targetDir });

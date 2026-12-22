@@ -70,8 +70,7 @@ async function resizeImageInWorker(
 			);
 		});
 	} finally {
-		// Await termination so a serial resize never starts a worker while this one is
-		// still shutting down; that overlap aborted the process on macOS with Node 24 (#10695).
+		// Await termination so a serial resize never overlaps a worker that is still shutting down.
 		await worker.terminate().catch(() => undefined);
 	}
 }

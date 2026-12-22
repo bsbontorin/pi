@@ -55,7 +55,7 @@ export interface ReadOperations {
 	readFile: (absolutePath: string) => Promise<Buffer>;
 	/**
 	 * Check if file is readable (throw if not). Reject with an error whose `code` is `ENOENT` for a path that names
-	 * nothing: only then does the tool try the path's other spellings (Unicode spaces, macOS screenshot names).
+	 * nothing: only then does the tool try the path's other spellings, including Unicode spaces.
 	 */
 	access: (absolutePath: string) => Promise<void>;
 	/** Detect image MIME type, return null or undefined for non-images */

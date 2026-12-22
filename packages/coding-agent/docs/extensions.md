@@ -2386,7 +2386,7 @@ pi.registerTool({
 
 ### Overriding Built-in Tools
 
-Extensions can override built-in tools (`read`, `bash`, `powershell`, `edit`, `write`, `grep`, `find`, `ls`) by registering a tool with the same name. The extension tool replaces the built-in without a warning.
+Extensions can override built-in tools (`read`, `bash`, `edit`, `write`, `grep`, `find`, `ls`) by registering a tool with the same name. The extension tool replaces the built-in without a warning.
 
 ```bash
 # Extension's read tool replaces built-in read
@@ -2410,7 +2410,6 @@ See [examples/extensions/tool-override.ts](../examples/extensions/tool-override.
 Built-in tool implementations:
 - [read.ts](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/src/core/tools/read.ts) - `ReadToolDetails`
 - [bash.ts](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/src/core/tools/bash.ts) - `BashToolDetails`
-- [powershell.ts](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/src/core/tools/powershell.ts) - `PowerShellToolDetails`
 - [edit.ts](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/src/core/tools/edit.ts)
 - [write.ts](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/src/core/tools/write.ts)
 - [grep.ts](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/src/core/tools/grep.ts) - `GrepToolDetails`
@@ -2445,7 +2444,7 @@ pi.registerTool({
 
 `ReadOperations.createReadStream` is optional. When it returns the file as an async iterable of chunks (a Node `Readable` works), `read` keeps only the lines it shows in memory, so large files can be read with `offset`/`limit`; without it, `read` loads the whole file through `readFile`.
 
-The file tools take a path as written first. When it names nothing, `read`, `edit`, `ls`, `grep` and `find` try the spellings a model commonly gets wrong (a plain space for U+202F in macOS screenshot names, U+00A0 or U+3000 for a plain space, decomposed accents, a curly apostrophe); `write` never does. With custom operations they learn that a path names nothing from `exists` answering `false` (`ls`, `find`), or from `access` (`read`, `edit`) or `isDirectory` (`grep`) rejecting with an error whose `code` is `ENOENT`; any other rejection (`ENOTDIR` included) ends the lookup and is reported for the spelling it happened on. Without custom operations the tools look locally by `lstat`, so a folder or a dangling link named as written wins too. The `test -r` above fails alike for a missing and an unreadable file, so its read tries no other spelling.
+The file tools take a path as written first. When it names nothing, `read`, `edit`, `ls`, `grep` and `find` try the spellings a model commonly gets wrong (a plain space for U+202F in filenames, U+00A0 or U+3000 for a plain space, decomposed accents, a curly apostrophe); `write` never does. With custom operations they learn that a path names nothing from `exists` answering `false` (`ls`, `find`), or from `access` (`read`, `edit`) or `isDirectory` (`grep`) rejecting with an error whose `code` is `ENOENT`; any other rejection (`ENOTDIR` included) ends the lookup and is reported for the spelling it happened on. Without custom operations the tools look locally by `lstat`, so a folder or a dangling link named as written wins too. The `test -r` above fails alike for a missing and an unreadable file, so its read tries no other spelling.
 
 The `create*ToolDefinition()` factories, such as `createReadToolDefinition()`, return complete tool definitions, including the built-in prompt snippet and guidelines, for the same purpose. Rendering does not need copying: a tool registered under a built-in name inherits the built-in renderer for each slot it leaves out (see [Overriding Built-in Tools](#overriding-built-in-tools)).
 
@@ -2455,7 +2454,7 @@ The `create*ToolDefinition()` factories, such as `createReadToolDefinition()`, r
 
 For `user_bash`, extensions can reuse Pi's local shell backend via `createLocalBashOperations()` (or `createLocalPowerShellOperations()`) instead of reimplementing local process spawning, shell resolution, and process-tree termination.
 
-The `bash` and `powershell` tools also support a spawn hook to adjust the command, cwd, or env before execution:
+The `bash` tool also supports a spawn hook to adjust the command, cwd, or env before execution:
 
 ```typescript
 import { createBashTool } from "@earendil-works/pi-coding-agent";
@@ -3377,7 +3376,6 @@ All examples in [examples/extensions/](../examples/extensions/).
 | `border-status-editor.ts` | Status in the editor border | `setEditorComponent`, `CustomEditor` |
 | `rpc-demo.ts` | Every RPC-supported UI method | `ui.*` in RPC mode |
 | `timed-confirm.ts` | Dialogs with timeout | `ui.confirm` with timeout/signal |
-| `mac-system-theme.ts` | Auto-switch theme | `setTheme`, `exec` |
 | **Complex Extensions** |||
 | `plan-mode/` | Full plan mode implementation | All event types, `registerCommand`, `registerShortcut`, `registerFlag`, `setStatus`, `setWidget`, `sendMessage`, `setActiveTools` |
 | `preset.ts` | Saveable presets (model, tools, thinking) | `registerCommand`, `registerShortcut`, `registerFlag`, `setModel`, `setActiveTools`, `setThinkingLevel`, `appendEntry` |

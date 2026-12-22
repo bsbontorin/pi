@@ -42,7 +42,7 @@ function normalizeCwd(cwd: string): string {
 	return canonicalizePath(resolvePath(cwd));
 }
 
-/** Trust file keys naming `path`. Usually one; several on Windows when saved with different casing. */
+/** Trust file keys naming `path`. */
 function findTrustFileKeys(data: TrustFile, path: string): string[] {
 	return Object.keys(data).filter((key) => pathsEqual(key, path));
 }

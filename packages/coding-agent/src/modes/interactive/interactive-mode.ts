@@ -314,9 +314,8 @@ function isUsageSessionEntry(item: RenderSessionItem): item is Extract<SessionEn
 
 // Error codes on stdin, stdout or stderr that mean the terminal is gone:
 // EIO: tty reads/ioctls from an orphaned background process group, or writes after hangup.
-// ENOTTY: the tty was revoked (macOS) and stdin is no longer a terminal.
-// EPIPE: writes after the reader closed. On Windows this is how a dead console host (conhost,
-// OpenConsole) shows up: no signal is sent, every later write fails and input stops.
+// ENOTTY: the tty was revoked and stdin is no longer a terminal.
+// EPIPE: writes after the reader closed.
 const DEAD_TERMINAL_ERROR_CODES = new Set(["EIO", "EPIPE", "ENOTCONN", "ENOTTY"]);
 
 function isDeadTerminalError(error: unknown): boolean {
@@ -731,9 +730,6 @@ export class InteractiveMode {
 	private customHeader: (Component & { dispose?(): void }) | undefined = undefined;
 
 	private options: InteractiveModeOptions;
-	private readonly onRightClickPaste = (): void => {
-		void this.handleRightClickPaste();
-	};
 	private autoTrustOnReloadCwd: string | undefined;
 	private themeController: InteractiveThemeController;
 
@@ -778,7 +774,6 @@ export class InteractiveMode {
 			showHardwareCursor: this.settingsManager.getShowHardwareCursor(),
 			logDirectory: getAgentDir(),
 			terminal: options.terminal,
-			onRightClickPaste: this.onRightClickPaste,
 			fullscreenCopyOnSelect: this.settingsManager.getFullscreenCopyOnSelect(),
 			fullscreenWheelScrollLines: this.settingsManager.getFullscreenWheelScrollLines(),
 		});
@@ -1081,7 +1076,6 @@ export class InteractiveMode {
 			showHardwareCursor,
 			logDirectory: getAgentDir(),
 			terminal,
-			onRightClickPaste: this.onRightClickPaste,
 			fullscreenCopyOnSelect: this.settingsManager.getFullscreenCopyOnSelect(),
 			fullscreenWheelScrollLines: this.settingsManager.getFullscreenWheelScrollLines(),
 		});
@@ -1216,7 +1210,7 @@ export class InteractiveMode {
 					rawKeyHint("!!", "to run bash (no context)"),
 					hint("app.message.followUp", "to queue follow-up"),
 					hint("app.message.dequeue", "to edit all queued messages"),
-					hint("app.clipboard.pasteImage", "to paste files on macOS, images, or text"),
+					hint("app.clipboard.pasteImage", "to paste images or text"),
 					rawKeyHint("drop files", "to attach"),
 				].join("\n");
 			const compactInstructions = () =>
@@ -1334,19 +1328,11 @@ export class InteractiveMode {
 		});
 
 		// Start package update check asynchronously
-		this.checkForPackageUpdates()
-			.then((updates) => {
-				if (updates.length > 0) {
-					this.showPackageUpdateNotification(updates);
-				}
-			})
-			.finally(() => {
-				// On Windows, npm can overwrite the shared console title while checking
-				// extension package versions. Restore Pi's title after the startup check.
-				if (process.platform === "win32" && this.isInitialized) {
-					this.updateTerminalTitle();
-				}
-			});
+		this.checkForPackageUpdates().then((updates) => {
+			if (updates.length > 0) {
+				this.showPackageUpdateNotification(updates);
+			}
+		});
 
 		// Check tmux keyboard setup asynchronously
 		this.checkTmuxKeyboardSetup().then((warning) => {
@@ -3387,20 +3373,6 @@ export class InteractiveMode {
 		};
 	}
 
-	private async handleRightClickPaste(): Promise<void> {
-		const target = this.renderer.getFocusedComponent();
-		const handleInput = target?.handleInput;
-		if (!target || !handleInput) return;
-		try {
-			const text = await readClipboardText();
-			if (!text || this.renderer.getFocusedComponent() !== target) return;
-			handleInput.call(target, `\x1b[200~${text}\x1b[201~`);
-			this.ui.requestRender();
-		} catch {
-			// Silently ignore clipboard errors (may not have permission, etc.)
-		}
-	}
-
 	private async handleClipboardPaste(): Promise<void> {
 		try {
 			const filePaths = await readClipboardFilePaths();
@@ -4629,7 +4601,7 @@ export class InteractiveMode {
 		// dispatch and re-sends the signal if only its own listeners remain.
 
 		if (options?.fromSignal) {
-			// Signal-triggered shutdown (SIGTERM/SIGHUP, SIGBREAK on Windows). Emit extension cleanup
+			// Signal-triggered shutdown (SIGTERM/SIGHUP). Emit extension cleanup
 			// (session_shutdown) BEFORE touching the terminal. Extension teardown
 			// such as removing sockets does not write to the tty, so it must not be
 			// skipped if a later terminal-restore write fails on a dead or stalled
@@ -4665,8 +4637,7 @@ export class InteractiveMode {
 		}
 
 		await flushStdout();
-		// dispose() only starts killing a running `!` command, which on Windows loses the race with
-		// exit. After the last await, so it also catches a shell spawned after the abort.
+		// Kill any shell spawned after the abort, following the last await.
 		killTrackedDetachedChildren();
 		process.exit(0);
 	}
@@ -4674,8 +4645,7 @@ export class InteractiveMode {
 	/**
 	 * Shut down after the terminal went away (see DEAD_TERMINAL_ERROR_CODES). No output can be shown
 	 * and no input can arrive anymore, so running on would leave a headless process nobody can reach.
-	 * Unix usually sends SIGHUP as well, which starts the signal shutdown; Windows sends no signal when
-	 * the console host exits, so this is its only shutdown path (#12317).
+	 * SIGHUP may also start the signal shutdown.
 	 *
 	 * Like the signal shutdown, it settles the session and emits session_shutdown so the aborted turn is
 	 * saved and extensions can stop their work, but it writes nothing to the terminal. The error is
@@ -4751,12 +4721,6 @@ export class InteractiveMode {
 		this.unregisterSignalHandlers();
 
 		const signals: NodeJS.Signals[] = ["SIGTERM", "SIGHUP"];
-		// Without a listener, a console Ctrl+Break ends the process without running any JavaScript,
-		// leaving the alternate screen, mouse reporting and keyboard modes on (#12133). Raw mode does
-		// not block it, and a console child calling GenerateConsoleCtrlEvent(CTRL_BREAK_EVENT) on a
-		// process that is not a group leader sends it to every process in the console.
-		if (process.platform === "win32") signals.push("SIGBREAK");
-
 		for (const signal of signals) {
 			const handler = () => {
 				// SIGHUP no longer hard-exits: graceful shutdown emits session_shutdown
@@ -4798,11 +4762,6 @@ export class InteractiveMode {
 	}
 
 	private handleCtrlZ(): void {
-		if (process.platform === "win32") {
-			this.showStatus("Suspend to background is not supported on Windows");
-			return;
-		}
-
 		// Keep the event loop alive while suspended. Without this, stopping the TUI
 		// can leave Node with no ref'ed handles, causing the process to exit on fg
 		// before the SIGCONT handler gets a chance to restore the terminal.
@@ -7288,7 +7247,7 @@ export class InteractiveMode {
 | Key | Action |
 |-----|--------|
 | \`${submit}\` | Send message |
-| \`${newLine}\` | New line${process.platform === "win32" ? " (Ctrl+Enter on Windows Terminal)" : ""} |
+| \`${newLine}\` | New line |
 | \`${deleteWordBackward}\` | Delete word backwards |
 | \`${deleteWordForward}\` | Delete word forwards |
 | \`${deleteToLineStart}\` | Delete to start of line |
@@ -7315,7 +7274,7 @@ export class InteractiveMode {
 | \`${copyMessage}\` | Copy selection or last assistant message |
 | \`${followUp}\` | Queue follow-up message |
 | \`${dequeue}\` | Restore queued messages |
-| \`${pasteImage}\` | Paste files on macOS, images, or text from clipboard |
+| \`${pasteImage}\` | Paste images or text from clipboard |
 | \`/\` | Slash commands |
 | \`!\` | Run bash command |
 | \`!!\` | Run bash command (excluded from context) |

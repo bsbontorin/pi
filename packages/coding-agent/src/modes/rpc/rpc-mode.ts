@@ -740,8 +740,7 @@ export async function runRpcMode(runtimeHost: AgentSessionRuntime): Promise<neve
 		if (signal !== "SIGTERM") {
 			await flushRawStdout();
 		}
-		// dispose() only starts killing a running `bash` command, which on Windows loses the race with
-		// exit. After the last await, so it also catches a shell spawned after the abort.
+		// Kill shells spawned after the abort, following the last await.
 		killTrackedDetachedChildren();
 		process.exit(exitCode);
 	}

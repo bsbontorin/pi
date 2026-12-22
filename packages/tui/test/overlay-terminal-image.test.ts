@@ -2,7 +2,6 @@ import assert from "node:assert";
 import { describe, it } from "node:test";
 import {
 	deleteKittyImage,
-	encodeITerm2,
 	encodeKitty,
 	getImageLineExtent,
 	registerKittyImageMetadata,
@@ -161,10 +160,6 @@ describe("overlays over terminal images", () => {
 	it("reads the cells an image line covers", () => {
 		const kitty = `  ${encodeKitty("AAAA", { columns: 6, rows: 3, imageId: 11590, moveCursor: false })}`;
 		assert.deepStrictEqual(getImageLineExtent(kitty), { firstRow: 0, lastRow: 2, startCol: 2, endCol: 8 });
-		const iterm2 = `\x1b[2A${encodeITerm2("AAAA", { width: 5, height: "auto" })}`;
-		assert.deepStrictEqual(getImageLineExtent(iterm2), { firstRow: -2, lastRow: 0, startCol: 0, endCol: 5 });
-		const autoWidth = encodeITerm2("AAAA", { width: "50%", height: "auto" });
-		assert.strictEqual(getImageLineExtent(autoWidth)?.endCol, Infinity);
 		assert.strictEqual(getImageLineExtent("plain text"), undefined);
 	});
 
@@ -185,33 +180,6 @@ describe("overlays over terminal images", () => {
 			await terminal.waitForRender();
 			assert.ok(terminal.writes.includes(deleteKittyImage(11587)), "the image under the top overlay is deleted");
 			assert.strictEqual(terminal.getViewport()[2]?.trimEnd(), "PANEL");
-		} finally {
-			tui.stop();
-			resetCapabilitiesCache();
-		}
-	});
-
-	it("hides an iTerm2 image when an overlay covers rows above its image line", async () => {
-		setCapabilities({ images: "iterm2", trueColor: true, hyperlinks: true });
-		const terminal = new RecordingTerminal(20, 6);
-		const tui = new TuiMainScreen(terminal);
-		try {
-			const image = `\x1b[2A${encodeITerm2("AAAA", { width: 4, height: "auto" })}`;
-			tui.addChild(staticComponent(["top", "", "", image, "", "bottom"]));
-			tui.start();
-			await terminal.waitForRender();
-
-			terminal.writes = "";
-			const overlay = tui.showOverlay(panel, { row: 1, col: 0, width: 8 });
-			await terminal.waitForRender();
-			assert.ok(!terminal.writes.includes("\x1b]1337;File="), "the covered image is not drawn again");
-			// xterm ignores the iTerm2 sequence but applies its cursor-up prefix, so check writes, not the viewport.
-			assert.ok(terminal.writes.includes("PANEL"));
-
-			terminal.writes = "";
-			overlay.hide();
-			await terminal.waitForRender();
-			assert.ok(terminal.writes.includes(image), "the image is drawn again once uncovered");
 		} finally {
 			tui.stop();
 			resetCapabilitiesCache();

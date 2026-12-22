@@ -9,8 +9,7 @@ Pi uses extended-key protocols so terminals can distinguish combinations such as
 | Symptom | Start here |
 |---|---|
 | `Shift+Enter` submits instead of inserting a line | Your terminal's section below; for tmux, see [Run Pi in tmux](tmux.md) |
-| `Alt+Enter` does not queue a follow-up | [WezTerm](#wezterm), [Alacritty](#alacritty), or [Windows Terminal](#windows-terminal) |
-| Fullscreen scrolling is unusually slow | [iTerm2](#iterm2) |
+| `Alt+Enter` does not queue a follow-up | [WezTerm](#wezterm) or [Alacritty](#alacritty) |
 | Links work but show no hover preview | [Ghostty](#ghostty) |
 | Inline images or colors are not detected | [Override detected capabilities](#override-detected-capabilities) |
 | An IME candidate window appears in the wrong place | [WezTerm](#wezterm) or [IntelliJ IDEA](#intellij-idea-integrated-terminal) |
@@ -23,28 +22,6 @@ Use `/hotkeys` to inspect Pi's active shortcuts. See [Keybindings](keybindings.m
 
 Kitty supports the required keyboard protocol without additional configuration.
 
-## iTerm2
-
-Regular terminal mode works without additional configuration.
-
-### Fix slow fullscreen scrolling
-
-In fullscreen mode, Pi owns the viewport, so iTerm2 sends mouse-wheel reports instead of scrolling native terminal history. Fast trackpad gestures can then move only about one line at a time.
-
-To change this behavior:
-
-1. Open **iTerm2 > Settings > Advanced**.
-2. Search for **Trackpad scrolls fast?**.
-3. Set it to **No**.
-
-This is an iTerm2-wide setting and can also change native trackpad scrolling. The underlying behavior is tracked in [iTerm2 issue 9619](https://gitlab.com/gnachman/iterm2/-/work_items/9619).
-
-## Apple Terminal
-
-Pi enables enhanced key reporting when available. If Terminal.app still sends plain Return or `ESC` + Return for `Shift+Enter`, Pi uses a local macOS modifier fallback and treats it as `Shift+Enter`. `ESC` + Return without Shift held remains `Alt+Enter`.
-
-The fallback works only when Pi runs on the same Mac as Terminal.app. It cannot inspect the local modifier state when Pi runs on another machine over SSH.
-
 ## Ghostty
 
 Add this mapping to Ghostty's configuration if `Alt+Backspace` does not work:
@@ -53,7 +30,7 @@ Add this mapping to Ghostty's configuration if `Alt+Backspace` does not work:
 keybind = alt+backspace=text:\x1b\x7f
 ```
 
-The configuration file is `~/Library/Application Support/com.mitchellh.ghostty/config` on macOS and `~/.config/ghostty/config` on Linux.
+The configuration file is `~/.config/ghostty/config`.
 
 Older Claude Code configurations may contain:
 
@@ -65,7 +42,7 @@ This sends a raw linefeed, which Pi cannot distinguish from `Ctrl+J`. Remove the
 
 ### Open links in fullscreen mode
 
-Links remain clickable in fullscreen mode, but Ghostty does not show its normal hover underline or URL preview while Pi captures mouse input. Hold `Shift+Command` on macOS or `Shift+Ctrl` on Linux to use Ghostty's native link handling.
+Links remain clickable in fullscreen mode, but Ghostty does not show its normal hover underline or URL preview while Pi captures mouse input. Hold `Shift+Ctrl` to use Ghostty's native link handling.
 
 ## WezTerm
 
@@ -78,47 +55,9 @@ config.enable_kitty_keyboard = true
 return config
 ```
 
-### Forward Alt+Enter on macOS
-
-WezTerm binds `Option+Enter` to fullscreen by default on macOS. To use it for Pi's follow-up queue, add this entry to your `config.keys` table:
-
-```lua
-{
-  key = 'Enter',
-  mods = 'ALT',
-  action = wezterm.action.SendString('\x1b[13;3u'),
-}
-```
-
-A complete minimal configuration is:
-
-```lua
-local wezterm = require 'wezterm'
-local config = wezterm.config_builder()
-config.keys = {
-  {
-    key = 'Enter',
-    mods = 'ALT',
-    action = wezterm.action.SendString('\x1b[13;3u'),
-  },
-}
-return config
-```
-
-### Position an IME candidate window in WSL
-
-If CJK IME candidates do not follow Pi's text cursor in WSL, show the hardware cursor:
-
-```bash
-export PI_HARDWARE_CURSOR=1
-pi
-```
-
-You can instead set `showHardwareCursor` to `true` in Pi settings.
-
 ## Alacritty
 
-Alacritty normally reports `Shift+Enter`. On macOS, `Option+Enter` can arrive as plain `Enter`. Add this to `~/.config/alacritty/alacritty.toml` to forward it to Pi:
+Alacritty normally reports `Shift+Enter`. If `Alt+Enter` is not forwarded, add this to `~/.config/alacritty/alacritty.toml`:
 
 ```toml
 [[keyboard.bindings]]
@@ -144,11 +83,7 @@ For an older version, add a `Shift+Enter` terminal binding to `keybindings.json`
 }
 ```
 
-The user `keybindings.json` file is normally located at:
-
-- macOS: `~/Library/Application Support/Code/User/keybindings.json`
-- Linux: `~/.config/Code/User/keybindings.json`
-- Windows: `%APPDATA%\\Code\\User\\keybindings.json`
+The user `keybindings.json` file is normally located at `~/.config/Code/User/keybindings.json`.
 
 ## Zed integrated terminal
 
@@ -165,36 +100,11 @@ Add these bindings to Zed's `keymap.json`:
 }
 ```
 
-## Windows Terminal
-
-Windows Terminal uses Pi's Windows and WSL shortcut defaults. See [Keybindings](keybindings.md) for the complete list.
-
-### Forward Shift+Enter
-
-When Pi runs natively on Windows, it checks the local Shift key state and treats plain Return or `ESC` + Return as `Shift+Enter` while Shift is held. This fallback does not work in WSL or over SSH. If `Shift+Enter` still submits, forward it explicitly.
-
-Open Windows Terminal's `settings.json` with `Ctrl+Shift+,` or **Settings > Open JSON file**. Add this object to its `actions` array:
-
-```json
-{
-  "command": { "action": "sendInput", "input": "\u001b[13;2u" },
-  "keys": "shift+enter"
-}
-```
-
-Fully close and reopen Windows Terminal, then verify that `Shift+Enter` inserts a new line in Pi.
-
-### Use Alt+Enter for follow-ups
-
-Windows Terminal binds `Alt+Enter` to fullscreen by default. Pi therefore uses `Ctrl+Q` for follow-ups on Windows and WSL.
-
-To use `Alt+Enter` instead, configure Windows Terminal to forward the key and bind `app.message.followUp` to `alt+enter` in Pi's `keybindings.json`. See [Keybindings](keybindings.md#assign-keybindings).
-
 ## xfce4-terminal and Terminator
 
 These terminals cannot reliably distinguish modified Enter keys from plain `Enter`. Custom bindings such as `Ctrl+Enter` or `Shift+Enter` therefore may not work.
 
-Use a terminal with modern extended-key support when you need those shortcuts, such as Kitty, Ghostty, WezTerm, iTerm2, Windows Terminal, or a compatible Alacritty build.
+Use a terminal with modern extended-key support when you need those shortcuts, such as Kitty, Ghostty, WezTerm, or a compatible Alacritty build.
 
 ## IntelliJ IDEA integrated terminal
 
@@ -214,7 +124,7 @@ Pi automatically detects OSC 8 hyperlinks, inline image protocols, and truecolor
 | Capability | Environment variable | Setting |
 |---|---|---|
 | Hyperlinks | `PI_HYPERLINKS=1\|0\|auto` | `terminal.hyperlinks: true\|false\|"auto"` |
-| Inline images | `PI_IMAGE_PROTOCOL=kitty\|iterm2\|none\|auto` | `terminal.images: "kitty"\|"iterm2"\|false\|"auto"` |
+| Inline images | `PI_IMAGE_PROTOCOL=kitty\|none\|auto` | `terminal.images: "kitty"\|false\|"auto"` |
 | Truecolor | `PI_TRUE_COLOR=1\|0\|auto` | `terminal.trueColor: true\|false\|"auto"` |
 
 Settings take precedence over environment variables. An unset value or `auto` preserves automatic detection.
@@ -225,7 +135,7 @@ Only force a capability supported by the complete terminal path. Unsupported esc
 
 ## Recover the terminal after Pi was killed
 
-Pi turns on key, mouse, and paste reporting while it runs, and the alternate screen in fullscreen mode. It turns them off when it exits. If Pi is killed (`kill -9`, Task Manager, out of memory), they stay on and the shell types the reports into the prompt.
+Pi turns on key, mouse, and paste reporting while it runs, and the alternate screen in fullscreen mode. It turns them off when it exits. If Pi is killed (`kill -9` or out of memory), they stay on and the shell types the reports into the prompt.
 
 The real fix is to find what kills Pi and stop it. Look for `JavaScript heap out of memory` in the terminal, or a script or IDE that ends the process, and [open an issue](https://github.com/earendil-works/pi/issues) with what you find.
 
@@ -237,13 +147,7 @@ bash or zsh:
 printf '\e[<16u\e[=0;1u\e[>4;0m\e[?2004;1000;1002;1003;1004;1006l\e[?7;25h'
 ```
 
-PowerShell:
-
-```powershell
-$e = [char]27; [Console]::Write("$e[<16u$e[=0;1u$e[>4;0m$e[?2004;1000;1002;1003;1004;1006l$e[?7;25h")
-```
-
-If the prompt still shows Pi's last screen, also run `printf '\e[?1049l'` or `[Console]::Write("$([char]27)[?1049l")`. Only in that case: otherwise it confuses the shell's line editor.
+If the prompt still shows Pi's last screen, also run `printf '\e[?1049l'`. Only in that case: otherwise it confuses the shell's line editor.
 
 If you cannot type in the pane, start Pi in another tab and ask it: "Reset my other terminal tab with the reset sequence from Pi's terminal-setup docs." Then press `Ctrl+C` in the fixed tab to clear the line.
 

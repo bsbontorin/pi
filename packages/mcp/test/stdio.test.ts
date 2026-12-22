@@ -50,77 +50,69 @@ describe("StdioTransport", () => {
 		expect(client.connectionState).toBe("closed");
 	});
 
-	it.skipIf(process.platform === "win32")(
-		"kills a server that ignores shutdown, including its children",
-		async () => {
-			const transport = new StdioTransport({
-				command: process.execPath,
-				args: [stubborn],
-				closeTimeoutMs: 100,
-			});
-			const client = new McpClient({ name: "stdio-test", version: "1.0.0" });
-			await client.connect(transport);
-			let grandchild: number | undefined;
-			for (let i = 0; i < 100 && grandchild === undefined; i++) {
-				const match = /grandchild (\d+)/.exec(transport.stderr);
-				if (match) grandchild = Number(match[1]);
-				else await new Promise((resolve) => setTimeout(resolve, 10));
-			}
-			expect(grandchild).toBeTypeOf("number");
+	it("kills a server that ignores shutdown, including its children", async () => {
+		const transport = new StdioTransport({
+			command: process.execPath,
+			args: [stubborn],
+			closeTimeoutMs: 100,
+		});
+		const client = new McpClient({ name: "stdio-test", version: "1.0.0" });
+		await client.connect(transport);
+		let grandchild: number | undefined;
+		for (let i = 0; i < 100 && grandchild === undefined; i++) {
+			const match = /grandchild (\d+)/.exec(transport.stderr);
+			if (match) grandchild = Number(match[1]);
+			else await new Promise((resolve) => setTimeout(resolve, 10));
+		}
+		expect(grandchild).toBeTypeOf("number");
 
-			const startedAt = Date.now();
-			await client.close();
-			expect(Date.now() - startedAt).toBeLessThan(5_000);
-			let alive = true;
-			for (let i = 0; i < 100 && alive; i++) {
-				try {
-					process.kill(grandchild as number, 0);
-					await new Promise((resolve) => setTimeout(resolve, 20));
-				} catch {
-					alive = false;
-				}
-			}
-			expect(alive).toBe(false);
-		},
-		10_000,
-	);
-
-	it.skipIf(process.platform === "win32")(
-		"kills children still holding the pipes after the server process exited",
-		async () => {
-			const transport = new StdioTransport({
-				command: process.execPath,
-				args: [exitingParent],
-				closeTimeoutMs: 100,
-			});
-			let closeEvents = 0;
-			transport.onClose(() => closeEvents++);
-			await transport.start();
-			const serverPid = transport.pid as number;
-			let helper: number | undefined;
-			await waitFor(() => {
-				const match = /helper (\d+)/.exec(transport.stderr);
-				if (match) helper = Number(match[1]);
-				return helper !== undefined;
-			});
-			expect(helper).toBeTypeOf("number");
-			expect(await waitFor(() => !isAlive(serverPid))).toBe(true);
+		const startedAt = Date.now();
+		await client.close();
+		expect(Date.now() - startedAt).toBeLessThan(5_000);
+		let alive = true;
+		for (let i = 0; i < 100 && alive; i++) {
 			try {
-				expect(isAlive(helper as number)).toBe(true);
-
-				await transport.close();
-				expect(await waitFor(() => !isAlive(helper as number))).toBe(true);
-				expect(closeEvents).toBe(1);
-			} finally {
-				try {
-					process.kill(helper as number, "SIGKILL");
-				} catch {}
+				process.kill(grandchild as number, 0);
+				await new Promise((resolve) => setTimeout(resolve, 20));
+			} catch {
+				alive = false;
 			}
-		},
-		10_000,
-	);
+		}
+		expect(alive).toBe(false);
+	}, 10_000);
 
-	// #12749: the helper is outside every kill's reach (another process group; on Windows, the server already exited).
+	it("kills children still holding the pipes after the server process exited", async () => {
+		const transport = new StdioTransport({
+			command: process.execPath,
+			args: [exitingParent],
+			closeTimeoutMs: 100,
+		});
+		let closeEvents = 0;
+		transport.onClose(() => closeEvents++);
+		await transport.start();
+		const serverPid = transport.pid as number;
+		let helper: number | undefined;
+		await waitFor(() => {
+			const match = /helper (\d+)/.exec(transport.stderr);
+			if (match) helper = Number(match[1]);
+			return helper !== undefined;
+		});
+		expect(helper).toBeTypeOf("number");
+		expect(await waitFor(() => !isAlive(serverPid))).toBe(true);
+		try {
+			expect(isAlive(helper as number)).toBe(true);
+
+			await transport.close();
+			expect(await waitFor(() => !isAlive(helper as number))).toBe(true);
+			expect(closeEvents).toBe(1);
+		} finally {
+			try {
+				process.kill(helper as number, "SIGKILL");
+			} catch {}
+		}
+	}, 10_000);
+
+	// #12749: the helper is outside every kill's reach in another process group.
 	it("finishes closing at the deadline when an unreachable helper keeps the pipes open", async () => {
 		const transport = new StdioTransport({
 			command: process.execPath,
@@ -155,7 +147,6 @@ describe("StdioTransport", () => {
 		}
 	}, 10_000);
 
-	// #12749: on Windows the host's exit used to leave what the server started running.
 	it("kills the server's tree when the host exits without closing it", async () => {
 		const output = execFileSync(process.execPath, [exitingHost], { encoding: "utf8", timeout: 10_000 });
 		const helper = Number(/helper (\d+)/.exec(output)?.[1]);
@@ -169,31 +160,27 @@ describe("StdioTransport", () => {
 		}
 	}, 15_000);
 
-	it.skipIf(process.platform === "win32")(
-		"kills the children of a server that exited on its own, before any close",
-		async () => {
-			const transport = new StdioTransport({ command: process.execPath, args: [exitingWrapper] });
-			let closed = false;
-			transport.onClose(() => {
-				closed = true;
-			});
-			await transport.start();
-			let helper: number | undefined;
-			await waitFor(() => {
-				const match = /helper (\d+)/.exec(transport.stderr);
-				if (match) helper = Number(match[1]);
-				return helper !== undefined;
-			});
-			expect(helper).toBeTypeOf("number");
+	it("kills the children of a server that exited on its own, before any close", async () => {
+		const transport = new StdioTransport({ command: process.execPath, args: [exitingWrapper] });
+		let closed = false;
+		transport.onClose(() => {
+			closed = true;
+		});
+		await transport.start();
+		let helper: number | undefined;
+		await waitFor(() => {
+			const match = /helper (\d+)/.exec(transport.stderr);
+			if (match) helper = Number(match[1]);
+			return helper !== undefined;
+		});
+		expect(helper).toBeTypeOf("number");
+		try {
+			expect(await waitFor(() => closed)).toBe(true);
+			expect(await waitFor(() => !isAlive(helper as number))).toBe(true);
+		} finally {
 			try {
-				expect(await waitFor(() => closed)).toBe(true);
-				expect(await waitFor(() => !isAlive(helper as number))).toBe(true);
-			} finally {
-				try {
-					process.kill(helper as number, "SIGKILL");
-				} catch {}
-			}
-		},
-		10_000,
-	);
+				process.kill(helper as number, "SIGKILL");
+			} catch {}
+		}
+	}, 10_000);
 });

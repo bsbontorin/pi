@@ -265,7 +265,6 @@ export class AltScreenSearchComponent implements Component, Focusable {
 				? key
 						.split("+")
 						.map((part) => {
-							if (process.platform === "darwin" && part.toLowerCase() === "alt") return "Option";
 							return part.charAt(0).toUpperCase() + part.slice(1);
 						})
 						.join("+")

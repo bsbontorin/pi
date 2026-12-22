@@ -6,11 +6,9 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
 	canonicalizePath,
 	getCwdRelativePath,
-	getPathComparisonKey,
 	isLocalPath,
 	isPathWithin,
 	normalizePath,
-	normalizeWindowsShellPath,
 	pathsEqual,
 	resolveLinkUrl,
 	resolvePath,
@@ -32,38 +30,12 @@ function createTempDir(): string {
 }
 
 describe("path comparison", () => {
-	const originalPlatform = Object.getOwnPropertyDescriptor(process, "platform");
-
-	afterEach(() => {
-		if (originalPlatform) Object.defineProperty(process, "platform", originalPlatform);
-	});
-
-	function simulatePlatform(platform: NodeJS.Platform): void {
-		Object.defineProperty(process, "platform", { value: platform });
-	}
-
-	// Regression test for https://github.com/earendil-works/pi/issues/10488
-	it("treats drive letters and path components case-insensitively on Windows", () => {
-		simulatePlatform("win32");
-		expect(getPathComparisonKey("c:\\Users\\me\\.agents\\skills")).toBe(
-			getPathComparisonKey("C:\\Users\\Me\\.agents\\skills"),
-		);
-		expect(pathsEqual("c:\\Users\\me", "C:/Users/Me/")).toBe(true);
-		expect(pathsEqual("C:\\Users\\me", "D:\\Users\\me")).toBe(false);
-		expect(isPathWithin("C:\\Users\\Me", "c:\\users\\me\\project")).toBe(true);
-		expect(isPathWithin("C:\\Users\\Me", "C:\\Users\\Me2")).toBe(false);
-		expect(isPathWithin("C:\\", "c:\\Users")).toBe(true);
-		expect(isPathWithin("\\\\server\\share", "\\\\SERVER\\Share\\folder")).toBe(true);
-	});
-
 	it("keeps casing on case-sensitive platforms", () => {
-		simulatePlatform("linux");
 		expect(pathsEqual("/home/me", "/home/Me")).toBe(false);
 		expect(isPathWithin("/home/me", "/home/Me/project")).toBe(false);
 	});
 
 	it("isPathWithin matches whole path segments", () => {
-		simulatePlatform("linux");
 		expect(isPathWithin("/home/me", "/home/me")).toBe(true);
 		expect(isPathWithin("/home/me", "/home/me/project")).toBe(true);
 		expect(isPathWithin("/home/me/", "/home/me/project")).toBe(true);
@@ -72,7 +44,6 @@ describe("path comparison", () => {
 	});
 
 	it("shortenHomePath replaces only a leading home directory", () => {
-		simulatePlatform("linux");
 		expect(shortenHomePath("/home/me", "/home/me")).toBe("~");
 		expect(shortenHomePath("/home/me/project", "/home/me")).toBe("~/project");
 		expect(shortenHomePath("/home/me2/project", "/home/me")).toBe("/home/me2/project");
@@ -80,12 +51,6 @@ describe("path comparison", () => {
 		expect(shortenHomePath("/etc/passwd", "/")).toBe("~/etc/passwd");
 		expect(shortenHomePath("home/me/project", "/home/me")).toBe("home/me/project");
 		expect(shortenHomePath("/home/me/project", "")).toBe("/home/me/project");
-	});
-
-	it("shortenHomePath ignores casing and keeps separators on Windows", () => {
-		simulatePlatform("win32");
-		expect(shortenHomePath("c:\\users\\me\\project", "C:\\Users\\Me")).toBe("~\\project");
-		expect(shortenHomePath("\\\\server\\share\\folder", "\\\\server\\share")).toBe("~\\folder");
 	});
 });
 
@@ -170,53 +135,10 @@ describe("resolvePath", () => {
 	});
 
 	it("preserves POSIX absolute paths with literal percent sequences", () => {
-		if (process.platform === "win32") {
-			return;
-		}
-
 		const dir = createTempDir();
 		for (const filePath of [join(dir, "report%2026.md"), join(dir, "foo%2Fbar"), join(dir, "malformed%A.md")]) {
 			expect(resolvePath(filePath, join(dir, "base"))).toBe(resolve(filePath));
 		}
-	});
-
-	it("does not treat Windows file URL pathname strings as native paths", () => {
-		if (process.platform !== "win32") {
-			return;
-		}
-
-		const dir = createTempDir();
-		const filePath = join(dir, "dir", "SKILL.md");
-		const pathname = pathToFileURL(filePath).pathname;
-		expect(pathname).toMatch(/^\/[A-Za-z]:/);
-		expect(resolvePath(pathname, "E:\\project")).toBe(resolve(pathname));
-	});
-});
-
-describe("normalizeWindowsShellPath", () => {
-	it("converts Git Bash, MSYS, Cygwin, and WSL drive paths", () => {
-		expect(normalizeWindowsShellPath("/c/Users/example/project")).toBe("C:\\Users\\example\\project");
-		expect(normalizeWindowsShellPath("/cygdrive/d/work")).toBe("D:\\work");
-		expect(normalizeWindowsShellPath("/mnt/e/source")).toBe("E:\\source");
-		expect(normalizeWindowsShellPath("/c")).toBe("C:\\");
-	});
-
-	it("leaves other path forms unchanged", () => {
-		for (const path of [
-			"C:/Users/example",
-			"C:\\Users\\example",
-			"//server/share/file",
-			"/c/Users\\example",
-			"relative/file",
-			"/tmp/file",
-		]) {
-			expect(normalizeWindowsShellPath(path)).toBe(path);
-		}
-	});
-
-	it.runIf(process.platform === "win32")("is applied by normal path handling on Windows", () => {
-		expect(normalizePath("/c/Users/example")).toBe("C:\\Users\\example");
-		expect(resolvePath("/mnt/c/Users/example", "D:\\work")).toBe(resolve("C:/Users/example"));
 	});
 });
 

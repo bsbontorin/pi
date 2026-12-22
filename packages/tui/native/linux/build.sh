@@ -48,6 +48,7 @@ common_flags=(
     -Wl,--no-as-needed
     -Wl,-O2
     -Wl,--gc-sections
+    -Wl,-z,max-page-size=65536
     # A timed-out private thread may outlive the Node environment that loaded us.
     -Wl,-z,nodelete
     -Wl,-s

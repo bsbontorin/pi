@@ -318,7 +318,6 @@ async function runBuild(bundle) {
 			cwd: repoRoot,
 			env: process.env,
 			stdio: ["ignore", "pipe", "pipe"],
-			shell: process.platform === "win32",
 		});
 
 		let stdout = "";
@@ -409,7 +408,6 @@ async function runTuiBenchmarkRun({ runtime, runIndex, measuredIndex, options, p
 		cwd: packageDir,
 		env: createBenchmarkEnv(options, isolatedAgentDir),
 		stdio: ["inherit", "inherit", "pipe"],
-		shell: process.platform === "win32" && runtime === "bun",
 	});
 
 	let stderr = "";
@@ -469,7 +467,6 @@ async function runRpcBenchmarkRun({ runtime, runIndex, measuredIndex, options, p
 		cwd: packageDir,
 		env: createBenchmarkEnv(options, isolatedAgentDir),
 		stdio: ["pipe", "pipe", "pipe"],
-		shell: process.platform === "win32" && runtime === "bun",
 	});
 
 	let stdoutBuffer = "";

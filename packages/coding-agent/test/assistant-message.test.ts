@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import type { TuiMouseEvent } from "@earendil-works/pi-tui";
 import { afterEach, describe, expect, test, vi } from "vitest";
@@ -64,6 +65,27 @@ describe("AssistantMessageComponent", () => {
 		component.invalidate();
 		expect(component.render(80)).toEqual(new AssistantMessageComponent(message).render(80));
 		initTheme("dark");
+	});
+
+	test("renders the real thinking and code fixture after streaming updates", () => {
+		initTheme("dark");
+		const fixture = JSON.parse(
+			readFileSync(new URL("./fixtures/assistant-message-with-thinking-code.json", import.meta.url), "utf8"),
+		) as AssistantMessage;
+		const thinking = fixture.content.find((part) => part.type === "thinking");
+		expect(thinking).toBeDefined();
+		if (!thinking || thinking.type !== "thinking") throw new Error("Fixture has no thinking content");
+
+		const component = new AssistantMessageComponent(undefined, false);
+		for (let end = 64; end < thinking.thinking.length; end += 64) {
+			component.updateContent(
+				createAssistantMessage([{ type: "thinking", thinking: thinking.thinking.slice(0, end) }]),
+				true,
+			);
+			component.render(80);
+		}
+		component.updateContent(fixture, false);
+		expect(component.render(80)).toEqual(new AssistantMessageComponent(fixture, false).render(80));
 	});
 
 	test("adds OSC 133 zone markers to assistant messages without tool calls", () => {

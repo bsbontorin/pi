@@ -501,11 +501,6 @@ export function getBundledInteractiveAssetPath(name: string): string {
 
 let quickJSWasmPath: string | undefined;
 
-/** Called by the Bun entry with the path of the QuickJS wasm file embedded in the compiled executable. */
-export function setEmbeddedQuickJSWasmPath(path: string): void {
-	quickJSWasmPath = path;
-}
-
 /**
  * Get path to `quickjs-wasi/quickjs.wasm`, the VM that runs codemode scripts. Resolved once so the
  * compiled module cached per path keeps working after an update removes this install (#10439).

@@ -47,7 +47,6 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
 		const files = [
 			"package-lock.json",
 			"packages/coding-agent/examples/extensions/custom-provider-anthropic/package-lock.json",
-			"packages/coding-agent/examples/extensions/gondolin/package-lock.json",
 			"packages/coding-agent/examples/extensions/with-deps/package-lock.json",
 		];
 		const results = files.map((file) => {

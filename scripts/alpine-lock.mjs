@@ -9,6 +9,18 @@ function permits(values, target) {
 	return allowed.length === 0 || allowed.includes(target);
 }
 
+/** Remove entries that npm marked as outside the dependency graph. */
+export function pruneExtraneousLock(lock) {
+	let removed = 0;
+	for (const [path, entry] of Object.entries(lock.packages)) {
+		if (entry.extraneous) {
+			delete lock.packages[path];
+			removed++;
+		}
+	}
+	return removed;
+}
+
 /** Remove optional packages that cannot run on Alpine, and their optional dependency edges. */
 export function pruneAlpineLock(lock) {
 	const removed = new Set();
@@ -52,15 +64,16 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
 			const original = readFileSync(path, "utf8");
 			const lock = JSON.parse(original);
 			const indent = original.match(/^([ \t]+)"/m)?.[1] ?? "\t";
+			const extraneous = pruneExtraneousLock(lock);
 			const removed = pruneAlpineLock(lock);
-			return { file, path, original, removed, result: `${JSON.stringify(lock, null, indent)}\n` };
+			return { file, path, original, removed, extraneous, result: `${JSON.stringify(lock, null, indent)}\n` };
 		});
-		for (const { file, path, original, removed, result } of results) {
+		for (const { file, path, original, removed, extraneous, result } of results) {
 			if (mode === "--write") {
 				if (result !== original) writeFileSync(path, result);
-				console.log(`${file}: removed ${removed} non-Alpine optional packages.`);
+				console.log(`${file}: removed ${removed} non-Alpine optional packages and ${extraneous} extraneous entries.`);
 			} else if (result !== original) {
-				console.error(`${file} contains non-Alpine optional packages; run node scripts/alpine-lock.mjs --write`);
+				console.error(`${file} contains incompatible or extraneous entries; run node scripts/alpine-lock.mjs --write`);
 				process.exitCode = 1;
 			} else {
 				console.log(`${file}: Alpine lock is up to date.`);

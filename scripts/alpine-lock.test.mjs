@@ -1,6 +1,20 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { pruneAlpineLock } from "./alpine-lock.mjs";
+import { pruneAlpineLock, pruneExtraneousLock } from "./alpine-lock.mjs";
+
+test("removes extraneous lock entries without removing required packages", () => {
+	const lock = {
+		packages: {
+			"": { dependencies: { required: "1.0.0" } },
+			"node_modules/required": { version: "1.0.0" },
+			"packages/a/node_modules/old": { version: "1.0.0", extraneous: true },
+		},
+	};
+	assert.equal(pruneExtraneousLock(lock), 1);
+	assert.ok(lock.packages["node_modules/required"]);
+	assert.equal(lock.packages["packages/a/node_modules/old"], undefined);
+	assert.equal(pruneExtraneousLock(lock), 0);
+});
 
 test("removes only incompatible optional packages and their edges", () => {
 	const lock = {

@@ -1,6 +1,6 @@
 ---
 name: interactive-testing
-description: Test and debug pi's interactive mode in a controlled tmux terminal. Use for TUI behavior checks and interactive release smoke tests.
+description: Test and debug pi's interactive mode in a controlled tmux terminal.
 ---
 
 # Testing pi Interactive Mode with tmux
@@ -16,4 +16,4 @@ tmux send-keys -t pi-test Escape               # special keys (also C-o for ctrl
 tmux kill-session -t pi-test
 ```
 
-For release smoke tests, start the tmux session with `-c /tmp` and replace `./pi-test.sh` with the absolute path to the release binary. Test both Node and Bun binaries separately, submit a prompt, and wait for the model reply; startup alone is not a passing smoke test.
+For an end-to-end interactive smoke test, submit a prompt and wait for the model reply; startup alone does not exercise a model request. This requires a configured provider.

@@ -66,17 +66,19 @@ const result = await client.callTool("save_to_folder", args, {
 
 ### Stdio servers started elsewhere
 
-`PipeTransport` speaks MCP's stdio framing over a program that something else starts, for example on another machine. `open` starts the program, connects its stdout and stderr to the given handlers, and returns an `McpPipe` (`write`, `closeStdin`, `close` to kill, and an `exited` promise). `@earendil-works/pi-env`'s `openProcess()` returns one, without an adapter:
+`PipeTransport` speaks MCP's stdio framing over a program that something else starts, for example on another machine. `open` starts the program, connects its stdout and stderr to the given handlers, and returns an `McpPipe` (`write`, `closeStdin`, `close` to kill, and an `exited` promise). The host supplies the process implementation:
 
 ```typescript
-import { openProcess } from "@earendil-works/pi-env";
-import { PipeTransport } from "@earendil-works/pi-mcp";
+import { PipeTransport, type McpPipe, type McpPipeHandlers } from "@earendil-works/pi-mcp";
 
-const transport = new PipeTransport({
-	open: (handlers) => openProcess(connection, { cwd, argv, ...handlers }),
-});
+// Implement this with the host's process or remote-connection API.
+declare function openRemoteProgram(handlers: McpPipeHandlers): Promise<McpPipe>;
+
+const transport = new PipeTransport({ open: openRemoteProgram });
 await client.connect(transport);
 ```
+
+For a local process, use `StdioTransport` directly; `test/pipe.test.ts` also shows a local process adapter for testing `PipeTransport`.
 
 Closing the transport closes the program's stdin and kills it if it has not exited after `closeTimeoutMs` (default 2000). The transport closes when the program ends.
 

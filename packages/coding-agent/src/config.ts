@@ -14,14 +14,7 @@ import { stripBom } from "./utils/text.ts";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
-/**
- * Detect if we're running as a Bun compiled binary.
- * Bun binaries have import.meta.url containing "$bunfs", "~BUN", or "%7EBUN" (Bun's virtual filesystem path)
- */
-export const isBunBinary =
-	import.meta.url.includes("$bunfs") || import.meta.url.includes("~BUN") || import.meta.url.includes("%7EBUN");
-
-/** Detect if Bun is the runtime (compiled binary or bun run) */
+/** Detect if Bun is the runtime. */
 export const isBunRuntime = !!process.versions.bun;
 
 /** Detect the esbuild-bundled Node.js distribution. */
@@ -32,7 +25,7 @@ export const isBundledNode = typeof PI_BUNDLED_NODE !== "undefined" && PI_BUNDLE
 // Install Method Detection
 // =============================================================================
 
-export type InstallMethod = "bun-binary" | "npm" | "pnpm" | "yarn" | "bun" | "unknown";
+export type InstallMethod = "npm" | "pnpm" | "yarn" | "bun" | "unknown";
 
 interface SelfUpdateCommandStep {
 	command: string;
@@ -77,10 +70,6 @@ function makeSelfUpdateCommandStep(command: string, args: string[]): SelfUpdateC
 }
 
 export function detectInstallMethod(): InstallMethod {
-	if (isBunBinary) {
-		return "bun-binary";
-	}
-
 	const resolvedPath = `${__dirname}\0${process.execPath || ""}`;
 
 	if (resolvedPath.includes("/pnpm/") || resolvedPath.includes("/.pnpm/")) {
@@ -123,8 +112,6 @@ function getSelfUpdateCommandForMethod(
 ): SelfUpdateCommand | undefined {
 	const target = normalizeSelfUpdatePackageTarget(updatePackageTarget);
 	switch (method) {
-		case "bun-binary":
-			return undefined;
 		case "pnpm": {
 			const match = readCommandOutput("pnpm", ["root", "-g"])
 				? undefined
@@ -248,7 +235,6 @@ function getGlobalPackageRoots(method: InstallMethod, _packageName: string, npmC
 			}
 			return roots;
 		}
-		case "bun-binary":
 		case "unknown":
 			return [];
 	}
@@ -361,9 +347,6 @@ export function getSelfUpdateUnavailableInstruction(
 ): string {
 	const method = detectInstallMethod();
 	const target = normalizeSelfUpdatePackageTarget(updatePackageTarget);
-	if (method === "bun-binary") {
-		return `Download from: https://github.com/earendil-works/pi/releases/latest`;
-	}
 	const command = getSelfUpdateCommandForMethod(method, packageName, target, npmCommand);
 	// Path-based detection also matches installs that only live under a package manager's directory,
 	// such as a wrapper under PNPM_HOME, so name the package manager only when it owns the install.
@@ -388,9 +371,8 @@ export function getUpdateInstruction(packageName: string): string {
 
 /**
  * Get the base directory for resolving package assets (themes, package.json, README.md, CHANGELOG.md).
- * - For Bun binary: returns the directory containing the executable
- * - For Node.js: returns the package root containing package.json
- * - Ignores Bun binary metadata copied into dist/ when the package root is available
+ * Returns the package root containing package.json, ignoring metadata copied into dist/
+ * when the package root is available.
  */
 export function findNodePackageDir(startDir: string): string {
 	let dir = startDir;
@@ -416,23 +398,15 @@ export function getPackageDir(): string {
 		return normalizePath(envDir);
 	}
 
-	if (isBunBinary) {
-		// Bun binary: process.execPath points to the compiled executable
-		return dirname(process.execPath);
-	}
 	return findNodePackageDir(__dirname);
 }
 
 /**
  * Get path to built-in themes directory (shipped with package)
- * - For Bun binary: theme/ next to executable
  * - For Node.js (dist/): dist/modes/interactive/theme/
  * - For source (src/): src/modes/interactive/theme/
  */
 export function getThemesDir(): string {
-	if (isBunBinary) {
-		return join(getPackageDir(), "theme");
-	}
 	// Theme is in modes/interactive/theme/ relative to src/ or dist/
 	const packageDir = getPackageDir();
 	const srcOrDist = existsSync(join(packageDir, "src")) ? "src" : "dist";
@@ -441,14 +415,10 @@ export function getThemesDir(): string {
 
 /**
  * Get path to HTML export template directory (shipped with package)
- * - For Bun binary: export-html/ next to executable
  * - For Node.js (dist/): dist/core/export-html/
  * - For source (src/): src/core/export-html/
  */
 export function getExportTemplateDir(): string {
-	if (isBunBinary) {
-		return join(getPackageDir(), "export-html");
-	}
 	const packageDir = getPackageDir();
 	const srcOrDist = existsSync(join(packageDir, "src")) ? "src" : "dist";
 	return join(packageDir, srcOrDist, "core", "export-html");
@@ -481,14 +451,10 @@ export function getChangelogPath(): string {
 
 /**
  * Get path to built-in interactive assets directory.
- * - For Bun binary: assets/ next to executable
  * - For Node.js (dist/): dist/modes/interactive/assets/
  * - For source (src/): src/modes/interactive/assets/
  */
 export function getInteractiveAssetsDir(): string {
-	if (isBunBinary) {
-		return join(getPackageDir(), "assets");
-	}
 	const packageDir = getPackageDir();
 	const srcOrDist = existsSync(join(packageDir, "src")) ? "src" : "dist";
 	return join(packageDir, srcOrDist, "modes", "interactive", "assets");
@@ -512,11 +478,9 @@ export function getQuickJSWasmPath(): string {
 
 /** Resolve the codemode worker entry for a release runtime. */
 export function resolveCodemodeWorkerSpecifier(
-	runtime: "bun-binary" | "bundled-node" | "unbundled",
+	runtime: "bundled-node" | "unbundled",
 	moduleUrl: string,
-): string | URL | undefined {
-	// Bun embeds explicit source entrypoints; use the relative source path.
-	if (runtime === "bun-binary") return "./src/extensions/codemode/worker.ts";
+): URL | undefined {
 	if (runtime === "bundled-node") return new URL("./codemode-worker.js", moduleUrl);
 	return undefined;
 }
@@ -525,10 +489,10 @@ let codemodeWorkerDataUrl: URL | undefined;
 
 /**
  * Get the codemode worker entry, or undefined to use the worker that ships next to pi-codemode.
- * The Bun and Node release builds both pass the worker as an extra entrypoint.
+ * The bundled Node build passes the worker as an extra entrypoint.
  */
 export function getCodemodeWorkerSpecifier(): string | URL | undefined {
-	const runtime = isBunBinary ? "bun-binary" : isBundledNode ? "bundled-node" : "unbundled";
+	const runtime = isBundledNode ? "bundled-node" : "unbundled";
 	const specifier = resolveCodemodeWorkerSpecifier(runtime, import.meta.url);
 	if (runtime !== "bundled-node" || !(specifier instanceof URL)) return specifier;
 	// Spawn workers from an in-memory copy. An update replaces or deletes the file while this
@@ -548,8 +512,7 @@ export type InstallChange = { kind: "updated"; version: string } | { kind: "remo
  * and could find an unrelated package.json, such as one in the home directory.
  */
 export function detectInstallChange(packageJsonPath = startupPackageJsonPath): InstallChange | undefined {
-	// The Bun binary embeds its code, so replacing the executable does not affect this process.
-	if (isBunBinary || !packageJsonPath) return undefined;
+	if (!packageJsonPath) return undefined;
 	let installed: PackageJson;
 	try {
 		installed = JSON.parse(stripBom(readFileSync(packageJsonPath, "utf-8"))) as PackageJson;

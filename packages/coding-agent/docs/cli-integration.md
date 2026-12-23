@@ -103,4 +103,4 @@ Change the top-level `bin` field to set the executable name. These settings affe
 - [RPC Protocol](rpc.md): RPC lifecycle, framing, errors, and shutdown
 - [RPC Commands](rpc-commands.md): command and response reference
 - [RPC Extension UI](rpc-extension-ui.md): extension interaction subprotocol
-- [SDK examples](../examples/sdk/): in-process TypeScript integrations
+- [SDK](sdk.md): in-process TypeScript integration

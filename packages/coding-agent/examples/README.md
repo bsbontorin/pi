@@ -1,6 +1,6 @@
 # Examples
 
-Example code for the pi-coding-agent SDK, process integration, and extensions.
+Example code for process integration and extensions.
 
 ## CLI integration
 
@@ -14,9 +14,6 @@ node examples/rpc-client.ts "Explain this repository"
 
 ## Directories
 
-### [sdk/](sdk/)
-Programmatic usage via `createAgentSession()`. Shows how to customize models, prompts, tools, extensions, and session management.
-
 ### [extensions/](extensions/)
 Example extensions demonstrating:
 - Lifecycle event handlers (tool interception, safety gates, context modifications)
@@ -26,11 +23,11 @@ Example extensions demonstrating:
 - Git integration (checkpoints, auto-commit)
 - System prompt modifications and custom compaction
 - External integrations (SSH, file watchers, system theme sync)
-- Custom providers (Anthropic with custom streaming, GitLab Duo)
+- Custom providers (GitLab Duo)
 
 ## Documentation
 
-- [SDK Examples](sdk/README.md)
+- [SDK Documentation](../docs/sdk.md)
 - [CLI Integration](../docs/cli-integration.md)
 - [Extensions Documentation](../docs/extensions.md)
 - [Skills Documentation](../docs/skills.md)

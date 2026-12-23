@@ -1,10 +1,8 @@
 /**
- * Import a pi session shared as a gist by the issue-analysis CI workflow
- * (.github/workflows/issue-analysis.yml), or a .jsonl session file served at a URL,
+ * Import a pi session shared as a gist or a .jsonl session file served at a URL,
  * and switch to it.
  *
- * The session ran in another checkout (the CI job's high-entropy directory, or a
- * research VM); this command rewrites the recorded cwd to the local checkout,
+ * When the session ran in another checkout, this command rewrites the recorded cwd to the local checkout,
  * installs the session file into the current session directory, and switches to it.
  *
  * Usage:

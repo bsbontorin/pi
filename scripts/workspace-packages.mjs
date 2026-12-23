@@ -2,9 +2,8 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 /**
- * The packages that are published: the non-private direct subfolders of `root`, the `packages/*` workspaces.
- * Nested folders are never searched, so leftover build output such as `packages/coding-agent/binaries/<platform>`
- * (which holds copies of the coding-agent's package.json) is not mistaken for a package.
+ * Non-private packages in the direct subfolders of `root`, the `packages/*` workspaces.
+ * Nested directories are not searched, so build output is not mistaken for a package.
  */
 export function getPublicWorkspacePackages(root = "packages") {
 	return readdirSync(root, { withFileTypes: true })

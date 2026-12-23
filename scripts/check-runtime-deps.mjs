@@ -27,7 +27,7 @@ const OS_FILE_SYSTEM = {
 	writeFile: serverFS.useOS,
 	removeFile: serverFS.useOS,
 };
-import { getPublicWorkspacePackages } from "./release-packages.mjs";
+import { getPublicWorkspacePackages } from "./workspace-packages.mjs";
 
 // Packages without tsconfig.build.json are checked against a synthetic config.
 const fallbackConfigName = "tsconfig.runtime-deps-fallback.json";

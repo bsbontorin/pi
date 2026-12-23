@@ -4,10 +4,6 @@ dist/
 *.log
 .DS_Store
 *.tsbuildinfo
-# packages/*/node_modules/
-packages/*/dist/
-packages/*/dist-chrome/
-packages/*/dist-firefox/
 packages/ai/src/providers/.model-generation-*/
 *.cpuprofile
 
@@ -35,7 +31,6 @@ syntax.jsonl
 out.jsonl
 pi-*.html
 out.html
-packages/coding-agent/binaries/
 packages/tui/native/linux/prebuilds/
 todo.md
 plans/
@@ -43,4 +38,3 @@ plans/
 .pi/hf-sessions-backup/
 .pi/settings.json
 collect.sh
-packages/agent/docs/extensions/pi-server-artifact/index.md

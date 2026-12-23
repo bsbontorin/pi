@@ -74,9 +74,8 @@ function remoteModels(entry: ModelsStoreEntry | undefined, localGeneratedAt: num
 
 /**
  * Request one provider's catalog from pi.dev. The User-Agent carries this pi's version, and pi.dev
- * serves the newest catalog published for a minimum version at or below it (see
- * `scripts/model-catalog-minimum-version.mjs` and `selectModelCatalog()` in
- * `scripts/model-catalog-protocol.ts`). So a client receives catalogs published after its release,
+ * serves the newest catalog published for a minimum version at or below it. A client can therefore
+ * receive catalogs published after its release,
  * and those catalogs must work with this client's code.
  */
 function requestCatalog(
@@ -199,7 +198,7 @@ export function withRemoteCatalog(
  * completions image API, to `openrouter-chat-images`. `openrouter-images` now means `POST /images`,
  * so a stale list would send chat-only image models there until the next network refresh, which
  * print mode never runs. A list saved after the rename always holds `openrouter-chat-images` models,
- * so a list with image models but none of those is old. Remove once `MINIMUM_PI_VERSION` passes 1.7.x.
+ * so a list with image models but none of those is old.
  */
 function migrateOpenRouterChatImageApi(models: readonly AnyModel[]): readonly AnyModel[] {
 	if (!models.some((model) => model.api === "openrouter-images")) return models;

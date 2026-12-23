@@ -208,8 +208,9 @@ coerced by any pass.
 - Not supported: meta-schemas that switch vocabularies on or off (`$vocabulary`), `contentMediaType` and
   `contentEncoding` assertions (optional in the spec), and draft 2019-09's `$recursiveRef`.
 
-## Benchmarks
+## Historical benchmarks
 
+These upstream measurements are retained for context; the benchmark tooling is not included in this checkout.
 Node 24.4.1 on one core of an i9-13900. The other libraries:
 
 - ata-validator 1.61.3: its generated code, and its eval-free interpreter chosen with `engine: "interpreter"`;
@@ -275,23 +276,6 @@ Zod is not a JSON Schema validator:
 
 Flat objects of simple types check in 13–80 ns, against 7–15 ns for TypeBox. Without code generation, reading a
 property whose name comes from a list costs a few nanoseconds.
-
-### Reproduce
-
-`npm run bench` in `packages/schema` takes about 12 minutes. It runs every library through its fastest boolean path
-(ata's `isValidObject()`) and keeps the object each returns. ata runs with `ATA_NO_NATIVE=1`: its optional native
-addon only serves its buffer APIs. The scripts are in `test/bench/`.
-
-- **Conformance:** every library on the vendored test suite, with the remote documents and meta-schemas the tests
-  reference (Zod through `z.fromJSONSchema`, which takes no remote documents). ata reads the draft only from `$schema`, so draft 7 schemas without one get it declared. ata's defaults
-  (`useDefaults`, `assertFormat`) are turned off to match the other libraries; formats are checked only in the
-  format tests, by each library's own checks.
-- **Speed:** realistic schemas, in ns per check after warm-up. Each result is the median of 15 rounds, with the
-  libraries' order rotated in each round.
-- **Speed without eval:** the same, run with `--disallow-code-generation-from-strings`.
-- **Setup:** compiling 1,000 schemas a library has not seen, and their first checks.
-- **Memory:** 3,200 distinct tool-like schemas, compiled and each checked 3 times, each library in its own process.
-- **Size:** esbuild browser bundles of what a validator needs, minified and gzipped.
 
 ### Code generated at build time
 

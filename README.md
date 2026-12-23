@@ -2,7 +2,8 @@
 
 This fork contains the Pi CLI and the libraries needed to run it on Alpine Linux.
 It does not publish releases or deploy to external services. The `main` branch
-remains the upstream mirror; fork changes target the branch in `TARGET`.
+remains the upstream mirror; fork changes target the branch named by the GitHub
+repository variable `TARGET`.
 
 ## Build and run
 

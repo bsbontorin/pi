@@ -64,6 +64,8 @@
 
 ## Git
 
+Keep `main` as the upstream mirror; fork changes target the branch named by the GitHub repository variable `TARGET`. Use lowercase UUID v4 names for other branches. A PR targeting `TARGET` must have a title identical to its source branch name. Do not open or merge a PR without user authorization.
+
 Multiple pi sessions may be running in this cwd at the same time, each modifying different files. Git operations that touch unstaged, staged, or untracked files outside your own changes will stomp on other sessions' work. Follow these rules:
 
 Committing:
@@ -72,7 +74,7 @@ Committing:
 - Stage explicit paths (`git add <path1> <path2>`); never `git add -A` / `git add .`.
 - Before committing, run `git status` and verify you are only staging your files.
 - `packages/ai/src/models.generated.ts` may always be included alongside your files.
-- Message format: `{feat,fix,docs}[(ai,tui,agent,coding-agent)]: <commit message> (optionally multiple lines)`. Message is informative and concise.
+- Sign commits and use a lowercase UUID v4 as the entire commit message.
 
 Never run (destroys other agents' work or bypasses checks):
 

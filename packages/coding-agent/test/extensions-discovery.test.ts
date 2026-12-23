@@ -1,11 +1,8 @@
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { discoverAndLoadExtensions } from "../src/core/extensions/loader.ts";
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 describe("extensions discovery", () => {
 	let tempDir: string;
@@ -406,8 +403,37 @@ describe("extensions discovery", () => {
 	});
 
 	it("resolves dependencies from extension's own node_modules", async () => {
-		// Load extension that has its own package.json and node_modules with 'ms' package
-		const extPath = path.resolve(__dirname, "../examples/extensions/with-deps");
+		const extPath = path.join(tempDir, "with-deps");
+		const dependency = path.join(extPath, "node_modules", "fixture-duration");
+		fs.mkdirSync(dependency, { recursive: true });
+		fs.writeFileSync(
+			path.join(extPath, "package.json"),
+			JSON.stringify({
+				name: "with-deps",
+				pi: { extensions: ["./index.ts"] },
+				dependencies: { "fixture-duration": "1.0.0" },
+			}),
+		);
+		fs.writeFileSync(
+			path.join(dependency, "package.json"),
+			JSON.stringify({ name: "fixture-duration", main: "index.js" }),
+		);
+		fs.writeFileSync(path.join(dependency, "index.js"), 'module.exports = (value) => value === "2m" ? 120000 : 0;');
+		fs.writeFileSync(
+			path.join(extPath, "index.ts"),
+			`
+				import duration from "fixture-duration";
+				import { Type } from "typebox";
+				export default function(pi) {
+					if (duration("2m") !== 120000) throw new Error("wrong dependency");
+					pi.registerTool({
+						name: "parse_duration", label: "Parse Duration", description: "Fixture tool",
+						parameters: Type.Object({}),
+						execute: async () => ({ content: [{ type: "text", text: "ok" }] }),
+					});
+				}
+			`,
+		);
 
 		const result = await discoverAndLoadExtensions([extPath], tempDir, tempDir);
 

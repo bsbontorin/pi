@@ -46,7 +46,6 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
 	} else {
 		const files = [
 			"package-lock.json",
-			"packages/coding-agent/examples/extensions/with-deps/package-lock.json",
 		];
 		const results = files.map((file) => {
 			const path = new URL(`../${file}`, import.meta.url);

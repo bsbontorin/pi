@@ -3403,4 +3403,3 @@ All examples in [examples/extensions/](../examples/extensions/).
 | `dynamic-resources/` | Add skills, prompts, and themes at runtime | `on("resources_discover")` |
 | `inline-bash.ts` | Expand inline `!{command}` in user prompts | `on("input")`, `exec` |
 | `bash-spawn-hook.ts` | Adjust bash command, cwd, and env before execution | `createBashTool`, `spawnHook` |
-| `with-deps/` | Extension with npm dependencies | Package structure with `package.json` |

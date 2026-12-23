@@ -146,7 +146,7 @@ In a Durable Object of a separately deployed Worker, the delay was about 50 ms. 
 
 ### Deploying the sandbox Worker
 
-A complete setup is in [`examples/cloudflare`](https://github.com/earendil-works/pi/tree/main/packages/codemode/examples/cloudflare). The sandbox Worker is one file:
+The sandbox Worker is one file:
 
 ```ts
 // sandbox/src/index.ts
@@ -208,8 +208,6 @@ Import the sandbox from `/portable` in the agent's Worker. Importing `/cloudflar
 
 - **One object per session**, `getByName(sessionId)`, keeps a session's scripts together. Two scripts of the same session take turns on one thread.
 - **One object per execution**, `getByName(crypto.randomUUID())`, runs every script on its own.
-
-Run both Workers locally with `wrangler dev -c agent/wrangler.jsonc -c sandbox/wrangler.jsonc`.
 
 ### Limits on Cloudflare
 

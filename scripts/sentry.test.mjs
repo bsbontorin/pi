@@ -42,6 +42,55 @@ test("each build, check and test gate starts the matching CI container and entry
 	}
 });
 
+test("inside gates run their corresponding commands after setup", () => {
+	const dir = mkdtempSync(join(tmpdir(), "sentry-inside-"));
+	try {
+		const capture = join(dir, "commands");
+		const quotedCapture = `'${capture.replaceAll("'", "'\\''")}'`;
+		for (const command of ["apk", "git", "npm", "node"]) {
+			const stub = join(dir, command);
+			writeFileSync(stub, `#!/bin/sh\nprintf '%s\\n' "${command}:$*" >> ${quotedCapture}\n`);
+			chmodSync(stub, 0o755);
+		}
+		const gates = [
+			["--check", "npm:run check"],
+			["--test-scripts", "npm:run test:scripts"],
+			["--test-tui", "npm:run test --workspace packages/tui"],
+			["--test-agent", "node:node_modules/vitest/dist/cli.js --run --project @earendil-works/pi-coding-agent --project pi-coding-agent-isolated --maxWorkers 2"],
+			["--test-agent-core", "node:node_modules/vitest/dist/cli.js --run --project @earendil-works/pi-agent-core --maxWorkers 2"],
+			["--test-ai", "node:node_modules/vitest/dist/cli.js --run --project @earendil-works/pi-ai --maxWorkers 2"],
+			["--test-codemode", "node:node_modules/vitest/dist/cli.js --run --project @earendil-works/pi-codemode --maxWorkers 2"],
+			["--test-mcp", "node:node_modules/vitest/dist/cli.js --run --project @earendil-works/pi-mcp --maxWorkers 2"],
+			["--test-schema", "node:node_modules/vitest/dist/cli.js --run --project @earendil-works/pi-schema --maxWorkers 2"],
+			["--test-telemetry", "node:node_modules/vitest/dist/cli.js --run --project @earendil-works/pi-telemetry --maxWorkers 2"],
+		];
+		writeFileSync(capture, "");
+		execFileSync(sentry, ["--inside", "--build"], {
+			env: { ...process.env, PATH: `${dir}${delimiter}${process.env.PATH}` },
+		});
+		const buildCommands = readFileSync(capture, "utf8").trimEnd().split("\n");
+		assert.equal(buildCommands.length, 6);
+		assert.match(buildCommands[4], /^node:-e .*linux-platform-x11\.node/);
+		assert.equal(buildCommands[5], "node:packages/coding-agent/dist/bundle/cli.js --version");
+
+		for (const [flag, expected] of gates) {
+			writeFileSync(capture, "");
+			execFileSync(sentry, ["--inside", flag], {
+				env: { ...process.env, PATH: `${dir}${delimiter}${process.env.PATH}` },
+			});
+			assert.deepEqual(readFileSync(capture, "utf8").trimEnd().split("\n"), [
+				"apk:add --no-cache bash git ripgrep fd icu-data-full build-base libxcb-dev procps",
+				"git:config --global --add safe.directory /work",
+				"npm:ci --ignore-scripts",
+				"npm:run build",
+				expected,
+			], flag);
+		}
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
 test("unknown flags fail", () => {
 	const result = spawnSync(sentry, ["--unknown"], { encoding: "utf8" });
 	assert.equal(result.status, 2);

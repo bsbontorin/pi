@@ -37,10 +37,12 @@ Install Docker, start its daemon, then run from this checkout:
 ./sentry --test-scripts
 ./sentry --test-tui
 ./sentry --test-agent
+./sentry --test-agent-core
 ./sentry --test-mcp
 ./sentry --test-schema
 ```
 
+`--test-agent` tests the coding agent; `--test-agent-core` tests the agent-core library.
 Each command invokes the same file and commands as its namesake GitHub Actions
 job. Each job installs the dependencies and builds in the same digest-pinned
 `node:26.13.1-alpine3.23` image for `linux/amd64`. On another CPU architecture

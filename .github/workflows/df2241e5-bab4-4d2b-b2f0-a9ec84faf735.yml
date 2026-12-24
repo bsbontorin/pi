@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        gate: [build, check, test-scripts, test-tui, test-agent, test-mcp, test-schema]
+        gate: [build, check, test-scripts, test-tui, test-agent, test-agent-core, test-mcp, test-schema]
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

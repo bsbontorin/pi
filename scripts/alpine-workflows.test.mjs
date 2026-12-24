@@ -23,6 +23,29 @@ test("workflows use UUID v4 names and do not schedule or publish releases", () =
 	}
 });
 
+test("every root Vitest project is selected by an Alpine gate", async () => {
+	const config = (await import("../vitest.config.ts")).default;
+	const sentry = readFileSync(new URL("../sentry", import.meta.url), "utf8");
+	const matrix = workflows.find(({ definition }) => definition.jobs?.gate).definition.jobs.gate.strategy.matrix.gate;
+	const selectedProjects = new Set();
+	for (const [, flag, command] of sentry.matchAll(/^\s*--([\w-]+)\) (.+) ;;$/gm)) {
+		if (!matrix.includes(flag)) continue;
+		const args = command.split(/\s+/);
+		for (let i = 0; i < args.length; i++) {
+			if (args[i] === "--project") selectedProjects.add(args[i + 1]);
+		}
+	}
+	for (const project of config.test.projects) {
+		assert.equal(typeof project, "string", "review non-string Vitest project configuration");
+		const path = new URL(`../${project}`, import.meta.url);
+		const name = project.endsWith(".ts")
+			? (await import(path.href)).default.test.name
+			: JSON.parse(readFileSync(new URL(`${project}/package.json`, new URL("../", import.meta.url)), "utf8")).name;
+		assert.equal(typeof name, "string", `${project} has no project name`);
+		assert.ok(selectedProjects.has(name), `${project} (${name}) has no Alpine gate`);
+	}
+});
+
 test("build, checks, tests and CodeQL run on pushes and PRs to TARGET without skipped jobs", () => {
 	for (const jobName of ["gate", "analyze"]) {
 		const workflow = workflows.find(({ definition }) => definition.jobs?.[jobName]);

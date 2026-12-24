@@ -5,7 +5,6 @@ import { spawn } from "child_process";
 import { type Static, Type } from "typebox";
 import { waitForChildProcess } from "../../utils/child-process.ts";
 import {
-	cacheShellConfig,
 	getShellConfig,
 	getShellEnv,
 	killProcessTree,
@@ -212,10 +211,7 @@ export function createLocalShellOperations(shellName: string, resolveShellConfig
  * standard local shell behavior while wrapping or rewriting commands.
  */
 export function createLocalBashOperations(options?: { shellPath?: string }): BashOperations {
-	return createLocalShellOperations(
-		"bash",
-		cacheShellConfig(() => getShellConfig(options?.shellPath)),
-	);
+	return createLocalShellOperations("bash", () => getShellConfig(options?.shellPath));
 }
 
 export interface BashSpawnContext {

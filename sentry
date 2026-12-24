@@ -17,7 +17,7 @@ case "${1:-}" in
       *) echo "$usage" >&2; exit 2 ;;
     esac
     cd "$root"
-    apk add --no-cache bash git ripgrep fd icu-data-full build-base libxcb-dev procps
+    apk add --no-cache bash git ripgrep fd icu-data-full build-base libxcb-dev procps setpriv
     git config --global --add safe.directory /work
     npm ci --ignore-scripts
     npm run build
@@ -29,7 +29,7 @@ case "${1:-}" in
       --check) npm run check ;;
       --test-scripts) npm run test:scripts ;;
       --test-tui) npm run test --workspace packages/tui ;;
-      --test-agent) node node_modules/vitest/dist/cli.js --run --project @earendil-works/pi-coding-agent --project pi-coding-agent-isolated --maxWorkers 2 ;;
+      --test-agent) setpriv --bounding-set=-dac_override,-dac_read_search --no-new-privs ./test.sh sh -c 'node scripts/check-test-permissions.mjs && exec node node_modules/vitest/dist/cli.js --run --project @earendil-works/pi-coding-agent --project pi-coding-agent-isolated --maxWorkers 2' ;;
       --test-agent-core) node node_modules/vitest/dist/cli.js --run --project @earendil-works/pi-agent-core --maxWorkers 2 ;;
       --test-ai) ./test.sh node node_modules/vitest/dist/cli.js --run --project @earendil-works/pi-ai --maxWorkers 2 ;;
       --test-codemode) node node_modules/vitest/dist/cli.js --run --project @earendil-works/pi-codemode --maxWorkers 2 ;;

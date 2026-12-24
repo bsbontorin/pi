@@ -48,6 +48,7 @@ Install Docker, start its daemon, then run from this checkout:
 `--test-agent` tests the coding agent; `--test-agent-core` tests the agent-core library.
 `--test-ai` uses `./test.sh` to isolate credentials and disable local model probes; tests requiring credentials are skipped.
 The container enables GitHub Actions test annotations both locally and in CI so failures include test details.
+`--test-agent` isolates credentials and drops root's filesystem permission-bypass capabilities; it verifies that permission-denied tests can run before starting Vitest.
 Each command invokes the same file and commands as its namesake GitHub Actions
 job. Each job installs the dependencies and builds in the same digest-pinned
 `node:26.13.1-alpine3.23` image for `linux/amd64`. On another CPU architecture

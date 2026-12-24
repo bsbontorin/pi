@@ -2,10 +2,10 @@
 set -eu
 
 root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-usage='Usage: ./sentry --build|--check|--test-scripts|--test-tui|--test-agent|--test-agent-core|--test-codemode|--test-mcp|--test-schema'
+usage='Usage: ./sentry --build|--check|--test-scripts|--test-tui|--test-agent|--test-agent-core|--test-codemode|--test-mcp|--test-schema|--test-telemetry'
 
 case "${1:-}" in
-  --build|--check|--test-scripts|--test-tui|--test-agent|--test-agent-core|--test-codemode|--test-mcp|--test-schema)
+  --build|--check|--test-scripts|--test-tui|--test-agent|--test-agent-core|--test-codemode|--test-mcp|--test-schema|--test-telemetry)
     [ "$#" -eq 1 ] || { echo "$usage" >&2; exit 2; }
     command -v docker >/dev/null 2>&1 || { echo 'Docker is required.' >&2; exit 1; }
     exec docker run --rm --platform linux/amd64 -e CI=true -v "$root:/work" -w /work node:26.13.1-alpine3.23@sha256:39d8c143e60e99ae98f014bebea1e72fc96d3c9bdf9504bc3a27af5c05bfa39f ./sentry --inside "$1"
@@ -13,7 +13,7 @@ case "${1:-}" in
   --inside)
     [ "$#" -eq 2 ] || { echo "$usage" >&2; exit 2; }
     case "$2" in
-      --build|--check|--test-scripts|--test-tui|--test-agent|--test-agent-core|--test-codemode|--test-mcp|--test-schema) ;;
+      --build|--check|--test-scripts|--test-tui|--test-agent|--test-agent-core|--test-codemode|--test-mcp|--test-schema|--test-telemetry) ;;
       *) echo "$usage" >&2; exit 2 ;;
     esac
     cd "$root"
@@ -34,6 +34,7 @@ case "${1:-}" in
       --test-codemode) node node_modules/vitest/dist/cli.js --run --project @earendil-works/pi-codemode --maxWorkers 2 ;;
       --test-mcp) node node_modules/vitest/dist/cli.js --run --project @earendil-works/pi-mcp --maxWorkers 2 ;;
       --test-schema) node node_modules/vitest/dist/cli.js --run --project @earendil-works/pi-schema --maxWorkers 2 ;;
+      --test-telemetry) node node_modules/vitest/dist/cli.js --run --project @earendil-works/pi-telemetry --maxWorkers 2 ;;
     esac
     ;;
   --help|-h)

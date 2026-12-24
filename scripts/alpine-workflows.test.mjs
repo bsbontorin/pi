@@ -34,7 +34,7 @@ test("build, checks, tests and CodeQL run on pushes and PRs to TARGET without sk
 		assert.ok(job.steps.every((step) => step.if === undefined), `${jobName} has a conditionally skipped step`);
 	}
 	const gate = workflows.find(({ definition }) => definition.jobs?.gate).definition.jobs.gate;
-	assert.deepEqual(gate.strategy.matrix.gate, ["build", "check", "test-scripts", "test-tui", "test-agent", "test-agent-core", "test-codemode", "test-mcp", "test-schema"]);
+	assert.deepEqual(gate.strategy.matrix.gate, ["build", "check", "test-scripts", "test-tui", "test-agent", "test-agent-core", "test-codemode", "test-mcp", "test-schema", "test-telemetry"]);
 	assert.equal(gate.name, "${{ matrix.gate }}");
 	assert.equal(gate.strategy["fail-fast"], false);
 	assert.equal(gate.steps.find((step) => step.run)?.run, "./sentry --${{ matrix.gate }}");
@@ -54,6 +54,7 @@ test("build, checks, tests and CodeQL run on pushes and PRs to TARGET without sk
 		"--test-agent-core) node node_modules/vitest/dist/cli.js --run --project @earendil-works/pi-agent-core --maxWorkers 2",
 		"--test-codemode) node node_modules/vitest/dist/cli.js --run --project @earendil-works/pi-codemode --maxWorkers 2",
 		"--project @earendil-works/pi-schema",
+		"--test-telemetry) node node_modules/vitest/dist/cli.js --run --project @earendil-works/pi-telemetry --maxWorkers 2",
 	]) {
 		assert.ok(sentry.includes(requirement), `missing ${requirement}`);
 	}

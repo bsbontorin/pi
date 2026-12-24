@@ -41,6 +41,7 @@ Install Docker, start its daemon, then run from this checkout:
 ./sentry --test-codemode
 ./sentry --test-mcp
 ./sentry --test-schema
+./sentry --test-telemetry
 ```
 
 `--test-agent` tests the coding agent; `--test-agent-core` tests the agent-core library.

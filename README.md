@@ -38,6 +38,7 @@ Install Docker, start its daemon, then run from this checkout:
 ./sentry --test-tui
 ./sentry --test-agent
 ./sentry --test-agent-core
+./sentry --test-codemode
 ./sentry --test-mcp
 ./sentry --test-schema
 ```

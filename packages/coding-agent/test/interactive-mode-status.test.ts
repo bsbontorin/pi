@@ -119,6 +119,42 @@ describe("InteractiveMode.showStatus", () => {
 	});
 });
 
+describe("InteractiveMode working indicator persistence", () => {
+	beforeAll(() => initTheme("dark"));
+
+	test("extension message and indicator survive loader recreation", () => {
+		const prototype = (InteractiveMode as any).prototype;
+		const indicators: any[] = [];
+		const fakeThis: any = {
+			ui: { requestRender: vi.fn() },
+			editor: {},
+			session: { thinkingLevel: "off" },
+			defaultWorkingMessage: "Working...",
+			showStatusIndicator: (indicator: any) => indicators.push(indicator),
+		};
+		fakeThis.setWorkingIndicator = (options: unknown) => prototype.setWorkingIndicator.call(fakeThis, options);
+		const ui = prototype.createExtensionUIContext.call(fakeThis);
+		ui.setWorkingMessage("Custom working message");
+		ui.setWorkingIndicator({ frames: ["CUSTOM_SPINNER"] });
+
+		try {
+			prototype.showWorkingStatusIndicator.call(fakeThis);
+			fakeThis.activeStatusIndicator = indicators[0];
+			fakeThis.activeStatusIndicator.dispose();
+			fakeThis.activeStatusIndicator = undefined;
+			prototype.showWorkingStatusIndicator.call(fakeThis);
+			expect(indicators).toHaveLength(2);
+			for (const indicator of indicators) {
+				const output = indicator.renderInBorder(120);
+				expect(output).toContain("Custom working message");
+				expect(output).toContain("CUSTOM_SPINNER");
+			}
+		} finally {
+			for (const indicator of indicators) indicator.dispose();
+		}
+	});
+});
+
 describe("InteractiveMode.showManagedToolStatus", () => {
 	beforeAll(() => initTheme("dark"));
 

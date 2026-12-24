@@ -27,7 +27,9 @@ class LongestFirst extends BaseSequencer {
 export default defineConfig({
 	test: {
 		sequence: { sequencer: LongestFirst },
-		reporters: process.env.GITHUB_ACTIONS ? ["dot", "github-actions"] : ["dot"],
+		reporters: process.env.GITHUB_ACTIONS
+			? ["dot", ["github-actions", { onWritePath: (path: string) => relative(process.cwd(), path) }]]
+			: ["dot"],
 		silent: "passed-only",
 		maxWorkers: Math.max(2, Math.round(availableParallelism() * 0.75)),
 		projects: [

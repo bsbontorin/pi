@@ -27,6 +27,8 @@ test("each build, check and test gate starts the matching CI container and entry
 			"linux/amd64",
 			"-e",
 			"CI=true",
+			"-e",
+			"GITHUB_ACTIONS=true",
 			"-v",
 			`${root}:/work`,
 			"-w",

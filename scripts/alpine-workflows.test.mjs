@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -44,6 +45,22 @@ test("every root Vitest project is selected by an Alpine gate", async () => {
 		assert.equal(typeof name, "string", `${project} has no project name`);
 		assert.ok(selectedProjects.has(name), `${project} (${name}) has no Alpine gate`);
 	}
+});
+
+test("Vitest GitHub annotations use paths relative to the checkout", () => {
+	const script = `
+		import { join } from "node:path";
+		import config from "./vitest.config.ts";
+		const reporter = config.test.reporters.find((entry) => Array.isArray(entry) && entry[0] === "github-actions");
+		if (!reporter) process.exit(1);
+		process.stdout.write(reporter[1].onWritePath(join(process.cwd(), "packages/agent/test/example.test.ts")));
+	`;
+	const output = execFileSync(process.execPath, ["--input-type=module", "-e", script], {
+		cwd: new URL("../", import.meta.url),
+		env: { ...process.env, GITHUB_ACTIONS: "true" },
+		encoding: "utf8",
+	});
+	assert.equal(output, "packages/agent/test/example.test.ts");
 });
 
 test("build, checks, tests and CodeQL run on pushes and PRs to TARGET without skipped jobs", () => {

@@ -576,7 +576,7 @@ describe("InteractiveMode.showExtensionCustom", () => {
 		ui.setFocus(editor);
 		ui.start();
 		try {
-			// A pi-internal overlay (for example the header easter egg) opened below the extension overlays.
+			// A pi-internal overlay opened below the extension overlays.
 			ui.showOverlay(internal);
 			void showOverlay(lower);
 			void showOverlay(hidden, (handle) => handle.setHidden(true));

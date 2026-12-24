@@ -6,7 +6,7 @@ Runs the official [MCP conformance suite](https://github.com/modelcontextprotoco
 npm run test:mcp-conformance
 ```
 
-CI runs it in the `mcp-conformance` job of `.github/workflows/ci.yml`. Requires network access the first time, to fetch the pinned suite (`@modelcontextprotocol/conformance@0.2.0-alpha.11`) with `npx`. Install scripts are disabled. Needs a POSIX shell.
+This standalone suite is not currently run by the Alpine CI or `sentry`; the MCP package tests are separate and do not replace conformance coverage. Running it requires network access the first time, to fetch the pinned suite (`@modelcontextprotocol/conformance@0.2.0-alpha.11`) with `npx`. Install scripts are disabled. It needs a POSIX shell.
 
 ## How it works
 

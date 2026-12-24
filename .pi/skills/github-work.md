@@ -11,7 +11,6 @@ The repo's prompt templates in `.pi/prompts/` (two directories above this skill)
 |---|---|
 | Investigate, analyze, or fix an issue | `.pi/prompts/is.md` |
 | Review a pull request | `.pi/prompts/pr.md` |
-| Wrap up issue or PR work: changelog, final comment, commit, push, close | `.pi/prompts/wr.md` |
 
 Rules:
 

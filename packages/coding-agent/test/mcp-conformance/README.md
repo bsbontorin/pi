@@ -18,7 +18,7 @@ Every check the suite reports is compared with `baseline.json`. The extra `pi-cl
 
 The run fails when:
 
-- a check that passes in the baseline fails or is missing,
+- any baselined check, passing or failing, is missing,
 - a check fails that the baseline does not list as failing,
 - a baselined scenario did not run.
 

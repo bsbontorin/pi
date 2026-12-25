@@ -20,6 +20,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
+import { type Baseline, type CheckStatus, evaluate, type ScenarioResult } from "./baseline.ts";
 
 /** The pinned upstream suite. Bumping it requires reviewing and regenerating the baseline. */
 const CONFORMANCE_PACKAGE = "@modelcontextprotocol/conformance@0.2.0-alpha.11";
@@ -33,27 +34,6 @@ const here = fileURLToPath(new URL(".", import.meta.url));
 const baselinePath = join(here, "baseline.json");
 const clientPath = join(here, "client.ts");
 const resolverUrl = pathToFileURL(join(here, "../../src/experimental/source-resolver.ts")).href;
-
-type CheckStatus = "pass" | "fail";
-
-interface ScenarioResult {
-	mode: string;
-	scenario: string;
-	/** Check id to status. Repeated ids pass only when every instance passes. */
-	checks: Map<string, CheckStatus>;
-	/** Failure messages by check id, for the report. */
-	messages: Map<string, string>;
-}
-
-interface BaselineScenario {
-	passing: string[];
-	failing: string[];
-}
-
-interface Baseline {
-	conformance: string;
-	modes: Record<string, Record<string, BaselineScenario>>;
-}
 
 interface RawCheck {
 	id?: unknown;
@@ -202,44 +182,6 @@ function toBaseline(results: ScenarioResult[]): Baseline {
 		};
 	}
 	return baseline;
-}
-
-/** Compare with the baseline. Returns whether there is no regression. */
-function evaluate(results: ScenarioResult[], baseline: Baseline): boolean {
-	const regressions: string[] = [];
-	const fixed: string[] = [];
-	for (const result of results) {
-		const expected = baseline.modes[result.mode]?.[result.scenario];
-		const label = `${result.mode} ${result.scenario}`;
-		for (const [id, status] of result.checks) {
-			const message = result.messages.get(id);
-			if (status === "fail" && !expected?.failing.includes(id)) {
-				regressions.push(`${label}: ${id} fails${message ? `: ${message}` : ""}`);
-			}
-			if (status === "pass" && expected?.failing.includes(id)) fixed.push(`${label}: ${id}`);
-		}
-		for (const id of expected?.passing ?? []) {
-			if (!result.checks.has(id)) regressions.push(`${label}: ${id} was not reported`);
-		}
-	}
-	for (const [mode, scenarios] of Object.entries(baseline.modes)) {
-		for (const scenario of Object.keys(scenarios)) {
-			if (!results.some((result) => result.mode === mode && result.scenario === scenario)) {
-				regressions.push(`${mode} ${scenario}: scenario did not run`);
-			}
-		}
-	}
-	if (fixed.length > 0) {
-		console.log(
-			`\nFixed since the baseline (run with --update-baseline):\n${fixed.map((line) => `  ${line}`).join("\n")}`,
-		);
-	}
-	if (regressions.length > 0) {
-		console.log(`\nRegressions:\n${regressions.map((line) => `  ${line}`).join("\n")}`);
-		return false;
-	}
-	console.log("\nNo regressions against the baseline.");
-	return true;
 }
 
 function printResults(results: ScenarioResult[]): void {

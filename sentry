@@ -2,18 +2,18 @@
 set -eu
 
 root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-usage='Usage: ./sentry --build|--check|--test-scripts|--test-tui|--test-agent|--test-agent-core|--test-ai|--test-codemode|--test-mcp|--test-mcp-conformance|--test-schema|--test-telemetry'
+usage='Usage: ./sentry --<gate-uuid> | ./sentry help'
 
 case "${1:-}" in
-  --build|--check|--test-scripts|--test-tui|--test-agent|--test-agent-core|--test-ai|--test-codemode|--test-mcp|--test-mcp-conformance|--test-schema|--test-telemetry)
+  --ba37d3b4-6623-441d-9818-75ef67e62067|--64c3cfb0-bebc-45c6-9f71-f50948418a13|--dc971873-7013-4b6f-af99-61deefc5c437|--cef0c3e8-fa67-4745-b043-216687beb307|--2e23626a-3b7a-4a84-b2d7-749cb02ef82d|--958a829b-0413-45d7-9997-01c5834d90c7|--037d9b72-ab94-4180-b217-981c7bb4a69b|--0fa4b57f-7a37-4b06-89c8-3d15b2dc4b37|--407e4e65-013b-47fa-8075-1fd525adde10|--e5669c60-4988-404a-8df3-2d9d70a57632|--fa21dee2-8c14-4497-82e9-880ef43806ce|--544a3f3a-13ba-43b4-adec-0dc0b1505358)
     [ "$#" -eq 1 ] || { echo "$usage" >&2; exit 2; }
     command -v docker >/dev/null 2>&1 || { echo 'Docker is required.' >&2; exit 1; }
-    exec docker run --rm --platform linux/amd64 -e CI=true -e GITHUB_ACTIONS=true -v "$root:/work" -w /work node:26.13.1-alpine3.23@sha256:39d8c143e60e99ae98f014bebea1e72fc96d3c9bdf9504bc3a27af5c05bfa39f ./sentry --inside "$1"
+    exec docker run --rm --platform linux/amd64 -e CI=true -e GITHUB_ACTIONS=true -v "$root:/work" -w /work node:26.13.1-alpine3.23@sha256:39d8c143e60e99ae98f014bebea1e72fc96d3c9bdf9504bc3a27af5c05bfa39f ./sentry inside "$1"
     ;;
-  --inside)
+  inside)
     [ "$#" -eq 2 ] || { echo "$usage" >&2; exit 2; }
     case "$2" in
-      --build|--check|--test-scripts|--test-tui|--test-agent|--test-agent-core|--test-ai|--test-codemode|--test-mcp|--test-mcp-conformance|--test-schema|--test-telemetry) ;;
+      --ba37d3b4-6623-441d-9818-75ef67e62067|--64c3cfb0-bebc-45c6-9f71-f50948418a13|--dc971873-7013-4b6f-af99-61deefc5c437|--cef0c3e8-fa67-4745-b043-216687beb307|--2e23626a-3b7a-4a84-b2d7-749cb02ef82d|--958a829b-0413-45d7-9997-01c5834d90c7|--037d9b72-ab94-4180-b217-981c7bb4a69b|--0fa4b57f-7a37-4b06-89c8-3d15b2dc4b37|--407e4e65-013b-47fa-8075-1fd525adde10|--e5669c60-4988-404a-8df3-2d9d70a57632|--fa21dee2-8c14-4497-82e9-880ef43806ce|--544a3f3a-13ba-43b4-adec-0dc0b1505358) ;;
       *) echo "$usage" >&2; exit 2 ;;
     esac
     cd "$root"
@@ -22,26 +22,27 @@ case "${1:-}" in
     npm ci --ignore-scripts
     npm run build
     case "$2" in
-      --build)
+      --ba37d3b4-6623-441d-9818-75ef67e62067)
         node -e 'const addon = require("./packages/tui/native/linux/prebuilds/linux-" + process.arch + "/linux-platform-x11.node"); if (typeof addon.getText !== "function") process.exit(1)'
         node packages/coding-agent/dist/bundle/cli.js --version
         ;;
-      --check) npm run check ;;
-      --test-scripts) npm run test:scripts ;;
-      --test-tui) npm run test --workspace packages/tui ;;
-      --test-agent) setpriv --bounding-set=-dac_override,-dac_read_search --no-new-privs ./test.sh sh -c 'node scripts/check-test-permissions.mjs && exec node node_modules/vitest/dist/cli.js --run --project @earendil-works/pi-coding-agent --project pi-coding-agent-isolated --maxWorkers 2' ;;
-      --test-agent-core) node node_modules/vitest/dist/cli.js --run --project @earendil-works/pi-agent-core --maxWorkers 2 ;;
-      --test-ai) ./test.sh node node_modules/vitest/dist/cli.js --run --project @earendil-works/pi-ai --maxWorkers 2 ;;
-      --test-codemode) node node_modules/vitest/dist/cli.js --run --project @earendil-works/pi-codemode --maxWorkers 2 ;;
-      --test-mcp) node node_modules/vitest/dist/cli.js --run --project @earendil-works/pi-mcp --maxWorkers 2 ;;
-      --test-mcp-conformance) ./test.sh npm run test:mcp-conformance ;;
-      --test-schema) node node_modules/vitest/dist/cli.js --run --project @earendil-works/pi-schema --maxWorkers 2 ;;
-      --test-telemetry) node node_modules/vitest/dist/cli.js --run --project @earendil-works/pi-telemetry --maxWorkers 2 ;;
+      --64c3cfb0-bebc-45c6-9f71-f50948418a13) npm run check ;;
+      --dc971873-7013-4b6f-af99-61deefc5c437) npm run test:scripts ;;
+      --cef0c3e8-fa67-4745-b043-216687beb307) npm run test --workspace packages/tui ;;
+      --2e23626a-3b7a-4a84-b2d7-749cb02ef82d) setpriv --bounding-set=-dac_override,-dac_read_search --no-new-privs ./test.sh sh -c 'node scripts/check-test-permissions.mjs && exec node node_modules/vitest/dist/cli.js --run --project @earendil-works/pi-coding-agent --project pi-coding-agent-isolated --maxWorkers 2' ;;
+      --958a829b-0413-45d7-9997-01c5834d90c7) node node_modules/vitest/dist/cli.js --run --project @earendil-works/pi-agent-core --maxWorkers 2 ;;
+      --037d9b72-ab94-4180-b217-981c7bb4a69b) ./test.sh node node_modules/vitest/dist/cli.js --run --project @earendil-works/pi-ai --maxWorkers 2 ;;
+      --0fa4b57f-7a37-4b06-89c8-3d15b2dc4b37) node node_modules/vitest/dist/cli.js --run --project @earendil-works/pi-codemode --maxWorkers 2 ;;
+      --407e4e65-013b-47fa-8075-1fd525adde10) node node_modules/vitest/dist/cli.js --run --project @earendil-works/pi-mcp --maxWorkers 2 ;;
+      --e5669c60-4988-404a-8df3-2d9d70a57632) ./test.sh npm run test:mcp-conformance ;;
+      --fa21dee2-8c14-4497-82e9-880ef43806ce) node node_modules/vitest/dist/cli.js --run --project @earendil-works/pi-schema --maxWorkers 2 ;;
+      --544a3f3a-13ba-43b4-adec-0dc0b1505358) node node_modules/vitest/dist/cli.js --run --project @earendil-works/pi-telemetry --maxWorkers 2 ;;
     esac
     ;;
-  --help|-h)
+  help)
     [ "$#" -eq 1 ] || { echo "$usage" >&2; exit 2; }
     printf '%s\n' "$usage" 'Run one matching GitHub build, check or test job.'
+    printf '%s\n' 'build --ba37d3b4-6623-441d-9818-75ef67e62067' 'check --64c3cfb0-bebc-45c6-9f71-f50948418a13' 'test-scripts --dc971873-7013-4b6f-af99-61deefc5c437' 'test-tui --cef0c3e8-fa67-4745-b043-216687beb307' 'test-agent --2e23626a-3b7a-4a84-b2d7-749cb02ef82d' 'test-agent-core --958a829b-0413-45d7-9997-01c5834d90c7' 'test-ai --037d9b72-ab94-4180-b217-981c7bb4a69b' 'test-codemode --0fa4b57f-7a37-4b06-89c8-3d15b2dc4b37' 'test-mcp --407e4e65-013b-47fa-8075-1fd525adde10' 'test-mcp-conformance --e5669c60-4988-404a-8df3-2d9d70a57632' 'test-schema --fa21dee2-8c14-4497-82e9-880ef43806ce' 'test-telemetry --544a3f3a-13ba-43b4-adec-0dc0b1505358'
     ;;
   *)
     echo "$usage" >&2

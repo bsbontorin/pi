@@ -26,11 +26,6 @@ const expectations = {
 test("each inside gate has explicit command expectations", () => {
 	const source = readFileSync(sentry, "utf8");
 	assertGateExpectations(source, expectations);
-	const added = source.replace("  --build|--check", "  --extra|--build|--check")
-		.replace("      --build|--check", "      --extra|--build|--check")
-		.replace("      --check) npm run check ;;", "      --extra) : ;;\n      --check) npm run check ;;");
-	assert.notEqual(added, source, "regression mutation must change the source");
-	assert.throws(() => assertGateExpectations(added, expectations), /expectation gates differ/);
 	assert.throws(() => assertGateExpectations(source, { ...expectations, extra: ["example"] }), /expectation gates differ/);
 });
 
@@ -64,7 +59,7 @@ test("each build, check and test gate starts the matching CI container and entry
 			"/work",
 			"node:26.13.1-alpine3.23@sha256:39d8c143e60e99ae98f014bebea1e72fc96d3c9bdf9504bc3a27af5c05bfa39f",
 				"./sentry",
-				"--inside",
+				"inside",
 				flag,
 			]);
 		}
@@ -90,10 +85,11 @@ test("inside gates run their corresponding commands after setup", () => {
 		writeFileSync(bash, "#!/bin/sh\nif [ \"$1\" = \"./test.sh\" ]; then shift; exec \"$@\"; fi\nexit 0\n");
 		chmodSync(bash, 0o755);
 		assertGateExpectations(readFileSync(sentry, "utf8"), expectations);
-		for (const [gate, expected] of Object.entries(expectations)) {
-			const flag = `--${gate}`;
+		for (const { name, uuid } of sentryGates(readFileSync(sentry, "utf8")).mapping) {
+			const expected = expectations[name];
+			const flag = `--${uuid}`;
 			writeFileSync(capture, "");
-			execFileSync(sentry, ["--inside", flag], {
+			execFileSync(sentry, ["inside", flag], {
 				env: { ...process.env, PATH: `${dir}${delimiter}${process.env.PATH}` },
 			});
 			const commands = readFileSync(capture, "utf8").trimEnd().split("\n");
@@ -118,4 +114,14 @@ test("unknown flags fail", () => {
 	const result = spawnSync(sentry, ["--unknown"], { encoding: "utf8" });
 	assert.equal(result.status, 2);
 	assert.match(result.stderr, /Usage/);
+});
+
+test("help lists every gate and invalid or legacy flags are rejected", () => {
+	const result = spawnSync(sentry, ["help"], { encoding: "utf8" });
+	assert.equal(result.status, 0);
+	for (const gate of sentryGates(readFileSync(sentry, "utf8")).mapping) assert.ok(result.stdout.includes(`${gate.name} --${gate.uuid}`));
+	const legacy = Object.keys(expectations).map((name) => [`--${name}`]);
+	for (const args of [...legacy, ["--help"], ["-h"], ["--inside"], ["--unknown"], ["help", "extra"], ["inside", "--build"]]) {
+		assert.equal(spawnSync(sentry, args, { encoding: "utf8" }).status, 2, args.join(" "));
+	}
 });

@@ -6,7 +6,7 @@ Runs the official [MCP conformance suite](https://github.com/modelcontextprotoco
 npm run test:mcp-conformance
 ```
 
-Run `./sentry --test-mcp-conformance` for the same containerized gate used in the Alpine CI. The separate `--test-mcp` gate runs the MCP package tests and does not replace conformance coverage. The gate uses `./test.sh` to isolate the home, npm cache and credentials. It needs Bash, npm and npx, and network access to fetch the pinned suite (`@modelcontextprotocol/conformance@0.2.0-alpha.11`) from the npm registry; install scripts are disabled, but transitive dependencies are not fully pinned. The suite communicates with its local scenario servers over loopback. The baseline currently records 26 failing checks: they are printed, not hidden, and a successful comparison means no regression against the baseline, not full conformance.
+Use `./sentry help` to find and run the `test-mcp-conformance` UUID gate for the same containerized gate used in the Alpine CI. The separate `test-mcp` gate runs the MCP package tests and does not replace conformance coverage. The gate uses `./test.sh` to isolate the home, npm cache and credentials. It needs Bash, npm and npx, and network access to fetch the pinned suite (`@modelcontextprotocol/conformance@0.2.0-alpha.11`) from the npm registry; install scripts are disabled, but transitive dependencies are not fully pinned. The suite communicates with its local scenario servers over loopback. The baseline currently records 26 failing checks: they are printed, not hidden, and a successful comparison means no regression against the baseline, not full conformance.
 
 ## How it works
 

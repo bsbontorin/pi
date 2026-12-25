@@ -5,6 +5,33 @@ import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
+import { assertGateExpectations, sentryGates } from "./sentry-gates.mjs";
+
+// Each dispatch case needs its own assertion, including build's smoke checks.
+const expectations = {
+	build: [/^node:-e .*linux-platform-x11\.node/, "node:packages/coding-agent/dist/bundle/cli.js --version"],
+	check: ["npm:run check"],
+	"test-scripts": ["npm:run test:scripts"],
+	"test-tui": ["npm:run test --workspace packages/tui"],
+	"test-agent": ["setpriv:--bounding-set=-dac_override,-dac_read_search --no-new-privs ./test.sh sh -c node scripts/check-test-permissions.mjs && exec node node_modules/vitest/dist/cli.js --run --project @earendil-works/pi-coding-agent --project pi-coding-agent-isolated --maxWorkers 2"],
+	"test-agent-core": ["node:node_modules/vitest/dist/cli.js --run --project @earendil-works/pi-agent-core --maxWorkers 2"],
+	"test-ai": ["node:node_modules/vitest/dist/cli.js --run --project @earendil-works/pi-ai --maxWorkers 2"],
+	"test-codemode": ["node:node_modules/vitest/dist/cli.js --run --project @earendil-works/pi-codemode --maxWorkers 2"],
+	"test-mcp": ["node:node_modules/vitest/dist/cli.js --run --project @earendil-works/pi-mcp --maxWorkers 2"],
+	"test-schema": ["node:node_modules/vitest/dist/cli.js --run --project @earendil-works/pi-schema --maxWorkers 2"],
+	"test-telemetry": ["node:node_modules/vitest/dist/cli.js --run --project @earendil-works/pi-telemetry --maxWorkers 2"],
+};
+
+test("each inside gate has explicit command expectations", () => {
+	const source = readFileSync(sentry, "utf8");
+	assertGateExpectations(source, expectations);
+	const added = source.replace("  --build|--check", "  --extra|--build|--check")
+		.replace("      --build|--check", "      --extra|--build|--check")
+		.replace("      --check) npm run check ;;", "      --extra) : ;;\n      --check) npm run check ;;");
+	assert.notEqual(added, source, "regression mutation must change the source");
+	assert.throws(() => assertGateExpectations(added, expectations), /expectation gates differ/);
+	assert.throws(() => assertGateExpectations(source, { ...expectations, extra: ["example"] }), /expectation gates differ/);
+});
 
 const sentry = fileURLToPath(new URL("../sentry", import.meta.url));
 const root = fileURLToPath(new URL("..", import.meta.url)).replace(/\/$/, "");
@@ -16,7 +43,8 @@ test("each build, check and test gate starts the matching CI container and entry
 		const capture = join(dir, "args");
 		writeFileSync(docker, '#!/bin/sh\nprintf "%s\\n" "$@" > "$SENTRY_TEST_ARGS"\n');
 		chmodSync(docker, 0o755);
-		for (const flag of ["--build", "--check", "--test-scripts", "--test-tui", "--test-agent", "--test-agent-core", "--test-ai", "--test-codemode", "--test-mcp", "--test-schema", "--test-telemetry"]) {
+		for (const gate of sentryGates(readFileSync(sentry, "utf8")).public) {
+			const flag = `--${gate}`;
 			execFileSync(sentry, [flag], {
 				env: { ...process.env, PATH: `${dir}${delimiter}${process.env.PATH}`, SENTRY_TEST_ARGS: capture },
 			});
@@ -54,39 +82,31 @@ test("inside gates run their corresponding commands after setup", () => {
 			writeFileSync(stub, `#!/bin/sh\nprintf '%s\\n' "${command}:$*" >> ${quotedCapture}\n`);
 			chmodSync(stub, 0o755);
 		}
-		const gates = [
-			["--check", "npm:run check"],
-			["--test-scripts", "npm:run test:scripts"],
-			["--test-tui", "npm:run test --workspace packages/tui"],
-			["--test-agent", "setpriv:--bounding-set=-dac_override,-dac_read_search --no-new-privs ./test.sh sh -c node scripts/check-test-permissions.mjs && exec node node_modules/vitest/dist/cli.js --run --project @earendil-works/pi-coding-agent --project pi-coding-agent-isolated --maxWorkers 2"],
-			["--test-agent-core", "node:node_modules/vitest/dist/cli.js --run --project @earendil-works/pi-agent-core --maxWorkers 2"],
-			["--test-ai", "node:node_modules/vitest/dist/cli.js --run --project @earendil-works/pi-ai --maxWorkers 2"],
-			["--test-codemode", "node:node_modules/vitest/dist/cli.js --run --project @earendil-works/pi-codemode --maxWorkers 2"],
-			["--test-mcp", "node:node_modules/vitest/dist/cli.js --run --project @earendil-works/pi-mcp --maxWorkers 2"],
-			["--test-schema", "node:node_modules/vitest/dist/cli.js --run --project @earendil-works/pi-schema --maxWorkers 2"],
-			["--test-telemetry", "node:node_modules/vitest/dist/cli.js --run --project @earendil-works/pi-telemetry --maxWorkers 2"],
-		];
-		writeFileSync(capture, "");
-		execFileSync(sentry, ["--inside", "--build"], {
-			env: { ...process.env, PATH: `${dir}${delimiter}${process.env.PATH}` },
-		});
-		const buildCommands = readFileSync(capture, "utf8").trimEnd().split("\n");
-		assert.equal(buildCommands.length, 6);
-		assert.match(buildCommands[4], /^node:-e .*linux-platform-x11\.node/);
-		assert.equal(buildCommands[5], "node:packages/coding-agent/dist/bundle/cli.js --version");
-
-		for (const [flag, expected] of gates) {
+		// test.sh uses /usr/bin/env bash; the minimal host used for this unit test
+		// does not provide bash, so model that prerequisite without recording an
+		// implementation detail as part of the gate command contract.
+		const bash = join(dir, "bash");
+		writeFileSync(bash, "#!/bin/sh\nif [ \"$1\" = \"./test.sh\" ]; then shift; exec \"$@\"; fi\nexit 0\n");
+		chmodSync(bash, 0o755);
+		assertGateExpectations(readFileSync(sentry, "utf8"), expectations);
+		for (const [gate, expected] of Object.entries(expectations)) {
+			const flag = `--${gate}`;
 			writeFileSync(capture, "");
 			execFileSync(sentry, ["--inside", flag], {
 				env: { ...process.env, PATH: `${dir}${delimiter}${process.env.PATH}` },
 			});
-			assert.deepEqual(readFileSync(capture, "utf8").trimEnd().split("\n"), [
+			const commands = readFileSync(capture, "utf8").trimEnd().split("\n");
+			assert.deepEqual(commands.slice(0, 4), [
 				"apk:add --no-cache bash git ripgrep fd icu-data-full build-base libxcb-dev procps setpriv",
 				"git:config --global --add safe.directory /work",
 				"npm:ci --ignore-scripts",
 				"npm:run build",
-				expected,
 			], flag);
+			assert.equal(commands.length, 4 + expected.length, flag);
+			for (const [index, command] of expected.entries()) {
+				if (command instanceof RegExp) assert.match(commands[index + 4], command, flag);
+				else assert.equal(commands[index + 4], command, flag);
+			}
 		}
 	} finally {
 		rmSync(dir, { recursive: true, force: true });

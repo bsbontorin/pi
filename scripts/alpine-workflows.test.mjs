@@ -4,6 +4,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { parse } from "yaml";
+import { assertGateCorrespondence, assertRequiredGates, sentryGates } from "./sentry-gates.mjs";
 
 const directory = new URL("../.github/workflows/", import.meta.url);
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -22,6 +23,41 @@ test("workflows use UUID v4 names and do not schedule or publish releases", () =
 		assert.ok(Object.hasOwn(definition.on, "pull_request"), `${file} must run for pull requests`);
 		assert.doesNotMatch(JSON.stringify(definition), /macos-latest|windows-latest|id-token|npm publish/);
 	}
+});
+
+test("public, inside and workflow gates correspond exactly", () => {
+	const source = readFileSync(new URL("../sentry", import.meta.url), "utf8");
+	const matrix = workflows.find(({ definition }) => definition.jobs?.gate).definition.jobs.gate.strategy.matrix.gate;
+	assertGateCorrespondence(source, matrix);
+	assertRequiredGates(matrix);
+
+	// Control options must not be mistaken for execution gates.
+	assert.ok(!sentryGates(source).public.includes("help"));
+	assert.ok(!sentryGates(source).public.includes("inside"));
+
+	const publicOnly = source.replace("  --build|--check", "  --extra|--build|--check");
+	const insideOnly = source.replace("      --build|--check", "      --extra|--build|--check");
+	const commandOnly = source.replace("      --check) npm run check ;;", "      --extra) : ;;\n      --check) npm run check ;;");
+	for (const changed of [publicOnly, insideOnly, commandOnly]) {
+		assert.notEqual(changed, source, "regression mutation must change the source");
+		assert.throws(() => assertGateCorrespondence(changed, matrix), /gates differ/);
+	}
+	assert.throws(() => assertGateCorrespondence(source, [...matrix, "extra"]), /gates differ/);
+	assert.throws(() => assertGateCorrespondence(source, matrix.slice(1)), /gates differ/);
+	assert.throws(() => assertGateCorrespondence(source, [...matrix, matrix[0]]), /duplicate gates/);
+
+	const aligned = publicOnly
+		.replace("      --build|--check", "      --extra|--build|--check")
+		.replace("      --check) npm run check ;;", "      --extra) : ;;\n      --check) npm run check ;;");
+	assert.doesNotThrow(() => assertGateCorrespondence(aligned, [...matrix, "extra"]));
+
+	// Even coordinated removal from every dispatch case and the matrix is forbidden.
+	const removed = source.replaceAll("|--test-mcp", "")
+		.replace(/^\s*--test-mcp\) .* ;;\n/m, "");
+	const reducedMatrix = matrix.filter((gate) => gate !== "test-mcp");
+	assert.notEqual(removed, source, "regression mutation must change the source");
+	assert.doesNotThrow(() => assertGateCorrespondence(removed, reducedMatrix));
+	assert.throws(() => assertRequiredGates(reducedMatrix), /missing required gate: test-mcp/);
 });
 
 test("every root Vitest project is selected by an Alpine gate", async () => {
@@ -74,7 +110,6 @@ test("build, checks, tests and CodeQL run on pushes and PRs to TARGET without sk
 		assert.ok(job.steps.every((step) => step.if === undefined), `${jobName} has a conditionally skipped step`);
 	}
 	const gate = workflows.find(({ definition }) => definition.jobs?.gate).definition.jobs.gate;
-	assert.deepEqual(gate.strategy.matrix.gate, ["build", "check", "test-scripts", "test-tui", "test-agent", "test-agent-core", "test-ai", "test-codemode", "test-mcp", "test-schema", "test-telemetry"]);
 	assert.equal(gate.name, "${{ matrix.gate }}");
 	assert.equal(gate.strategy["fail-fast"], false);
 	assert.equal(gate.steps.find((step) => step.run)?.run, "./sentry --${{ matrix.gate }}");

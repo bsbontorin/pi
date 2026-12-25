@@ -20,7 +20,7 @@ export function sentryGates(source) {
 // must not silently remove an established check. Additional gates are allowed.
 const requiredGates = [
 	"build", "check", "test-scripts", "test-tui", "test-agent", "test-agent-core",
-	"test-ai", "test-codemode", "test-mcp", "test-schema", "test-telemetry",
+	"test-ai", "test-codemode", "test-mcp", "test-mcp-conformance", "test-schema", "test-telemetry",
 ];
 
 export function assertRequiredGates(gates) {

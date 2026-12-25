@@ -52,12 +52,13 @@ test("public, inside and workflow gates correspond exactly", () => {
 	assert.doesNotThrow(() => assertGateCorrespondence(aligned, [...matrix, "extra"]));
 
 	// Even coordinated removal from every dispatch case and the matrix is forbidden.
-	const removed = source.replaceAll("|--test-mcp", "")
+	const removed = source.replaceAll(/\|--test-mcp(?=[|)])/g, "")
 		.replace(/^\s*--test-mcp\) .* ;;\n/m, "");
 	const reducedMatrix = matrix.filter((gate) => gate !== "test-mcp");
 	assert.notEqual(removed, source, "regression mutation must change the source");
 	assert.doesNotThrow(() => assertGateCorrespondence(removed, reducedMatrix));
 	assert.throws(() => assertRequiredGates(reducedMatrix), /missing required gate: test-mcp/);
+	assert.throws(() => assertRequiredGates(matrix.filter((gate) => gate !== "test-mcp-conformance")), /missing required gate: test-mcp-conformance/);
 });
 
 test("every root Vitest project is selected by an Alpine gate", async () => {
@@ -129,6 +130,7 @@ test("build, checks, tests and CodeQL run on pushes and PRs to TARGET without sk
 		"--test-agent-core) node node_modules/vitest/dist/cli.js --run --project @earendil-works/pi-agent-core --maxWorkers 2",
 		"--test-ai) ./test.sh node node_modules/vitest/dist/cli.js --run --project @earendil-works/pi-ai --maxWorkers 2",
 		"--test-codemode) node node_modules/vitest/dist/cli.js --run --project @earendil-works/pi-codemode --maxWorkers 2",
+		"--test-mcp-conformance) ./test.sh npm run test:mcp-conformance",
 		"--project @earendil-works/pi-schema",
 		"--test-telemetry) node node_modules/vitest/dist/cli.js --run --project @earendil-works/pi-telemetry --maxWorkers 2",
 	]) {

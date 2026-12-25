@@ -18,6 +18,7 @@ const expectations = {
 	"test-ai": ["node:node_modules/vitest/dist/cli.js --run --project @earendil-works/pi-ai --maxWorkers 2"],
 	"test-codemode": ["node:node_modules/vitest/dist/cli.js --run --project @earendil-works/pi-codemode --maxWorkers 2"],
 	"test-mcp": ["node:node_modules/vitest/dist/cli.js --run --project @earendil-works/pi-mcp --maxWorkers 2"],
+	"test-mcp-conformance": ["npm:run test:mcp-conformance"],
 	"test-schema": ["node:node_modules/vitest/dist/cli.js --run --project @earendil-works/pi-schema --maxWorkers 2"],
 	"test-telemetry": ["node:node_modules/vitest/dist/cli.js --run --project @earendil-works/pi-telemetry --maxWorkers 2"],
 };

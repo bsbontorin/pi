@@ -41,12 +41,14 @@ Install Docker, start its daemon, then run from this checkout:
 ./sentry --test-ai
 ./sentry --test-codemode
 ./sentry --test-mcp
+./sentry --test-mcp-conformance
 ./sentry --test-schema
 ./sentry --test-telemetry
 ```
 
 `--test-agent` tests the coding agent; `--test-agent-core` tests the agent-core library.
 `--test-ai` uses `./test.sh` to isolate credentials and disable local model probes; tests requiring credentials are skipped.
+`--test-mcp-conformance` separately runs the official MCP client conformance suite in an isolated home without credentials. It requires npm registry access to fetch the pinned suite; its transitive dependencies are not fully pinned. The committed baseline contains 26 known failing checks: they remain visible, and regressions fail the gate. See the [conformance README](packages/coding-agent/test/mcp-conformance/README.md).
 The container enables GitHub Actions test annotations both locally and in CI so failures include test details.
 `--test-agent` isolates credentials and drops root's filesystem permission-bypass capabilities; it verifies that permission-denied tests can run before starting Vitest.
 Each command invokes the same file and commands as its namesake GitHub Actions

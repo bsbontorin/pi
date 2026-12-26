@@ -22,7 +22,7 @@ const incremental = (name) => ["--incremental", "--tsBuildInfoFile", join(CACHE,
 /** Each step: a name, its folder and its arguments to Node. */
 const STEPS = [
 	["biome", ROOT, ["scripts/biome-check.ts", ...BIOME_SCOPE]],
-	["model type comparisons", ROOT, ["scripts/check-model-type-comparison.mjs"]],
+	["model type comparisons", ROOT, ["scripts/check-model-type-comparison.ts"]],
 	["pinned deps", ROOT, ["scripts/check-pinned-deps.ts"]],
 	["Alpine lock", ROOT, ["scripts/alpine-lock.mjs", "--check"]],
 	["runtime deps", ROOT, ["scripts/check-runtime-deps.mjs"]],

@@ -2,7 +2,7 @@
 // misses them. Use isModelType(model, "chat") or getModelType(model). Checks the files the root biome lints;
 // a plain text check, so it costs milliseconds where a lint plugin cost
 // the whole lint run's time.
-// Usage: node scripts/check-model-type-comparison.mjs
+// Usage: node scripts/check-model-type-comparison.ts
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 
@@ -18,19 +18,23 @@ const FILES = [
 const SKIPPED = /(^|\/)(node_modules\/|test-sessions\.ts$|models\.generated\.ts$|[^/]*\.models\.ts$)/;
 
 // `<expression>.type <op> "chat"` and `"chat" <op> <expression>.type`, either quote.
-const COMPARISON = /\.type\s*(?:===|!==|==|!=)\s*(["'])chat\1|(["'])chat\2\s*(?:===|!==|==|!=)\s*[\w$.?\]\[)(]*\.type\b/;
+const COMPARISON = /\.type\s*(?:===|!==|==|!=)\s*(["'])chat\1|(["'])chat\2\s*(?:===|!==|==|!=)\s*[\w$.?\][)(]*\.type\b/;
 const MESSAGE =
 	"Chat models may omit type. Use isModelType(model, 'chat') or getModelType(model) instead of comparing type to 'chat'.";
 
 // Tracked and untracked files, .gitignore respected, as biome-check.ts lists them; a deleted tracked file left out.
 const pathspecs = FILES.map((glob) => `:(glob)${glob}`);
-const files = execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", ...pathspecs], {
-	encoding: "utf8",
-})
+const files = execFileSync(
+	"git",
+	["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", ...pathspecs],
+	{
+		encoding: "utf8",
+	},
+)
 	.split("\0")
 	.filter((file) => file !== "" && !SKIPPED.test(file) && existsSync(file));
 
-const found = [];
+const found: string[] = [];
 for (const file of files) {
 	const lines = readFileSync(file, "utf8").split("\n");
 	lines.forEach((line, index) => {

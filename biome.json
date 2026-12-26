@@ -25,6 +25,8 @@
 	},
 	"files": {
 		"includes": [
+			"scripts/check-model-type-comparison.ts",
+			"scripts/check-model-type-comparison.test.ts",
 			"scripts/check-ts-relative-imports.ts",
 			"scripts/check-ts-relative-imports.test.ts",
 			"scripts/biome-check.ts",

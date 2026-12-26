@@ -1,10 +1,35 @@
 import fs from "node:fs";
 
+type Usage = {
+	input: number;
+	output: number;
+	cacheRead: number;
+	cacheWrite: number;
+	totalTokens: number;
+	cost: {
+		input: number;
+		output: number;
+		cacheRead: number;
+		cacheWrite: number;
+		total: number;
+	};
+};
+
+type AssistantOptions = {
+	toolCall?: boolean;
+	model?: string;
+	usage?: Usage;
+	stopReason?: string;
+	errorMessage?: string;
+};
+
+type WriteCallback = (error?: Error | null) => void;
+
 const task = process.argv.find((arg) => arg.startsWith("Task: "))?.slice(6) ?? "success";
 const requestedModelIndex = process.argv.indexOf("--model");
 const requestedModel = requestedModelIndex >= 0 ? process.argv[requestedModelIndex + 1] : "fixture-model";
 
-const zeroUsage = () => ({
+const zeroUsage = (): Usage => ({
 	input: 0,
 	output: 0,
 	cacheRead: 0,
@@ -13,7 +38,7 @@ const zeroUsage = () => ({
 	cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
 });
 
-const assistant = (text, options = {}) => ({
+const assistant = (text: string, options: AssistantOptions = {}) => ({
 	role: "assistant",
 	content: options.toolCall
 		? [
@@ -30,8 +55,10 @@ const assistant = (text, options = {}) => ({
 	timestamp: Date.now(),
 });
 
-const emit = (event, onWritten) => process.stdout.write(`${JSON.stringify(event)}\n`, onWritten);
-const emitMessage = (message, onWritten) => emit({ type: "message_end", message }, onWritten);
+const emit = (event: unknown, onWritten?: WriteCallback): boolean =>
+	process.stdout.write(`${JSON.stringify(event)}\n`, onWritten);
+const emitMessage = (message: ReturnType<typeof assistant>, onWritten?: WriteCallback): boolean =>
+	emit({ type: "message_end", message }, onWritten);
 
 if (task.startsWith("record-argv:")) {
 	fs.writeFileSync(task.slice("record-argv:".length), JSON.stringify(process.argv));

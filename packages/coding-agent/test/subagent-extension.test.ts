@@ -11,7 +11,7 @@ import type { ExtensionAPI, ExtensionToolContext, ToolDefinition } from "../src/
 import { DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES } from "../src/core/tools/truncate.ts";
 import { createHarness, type Harness } from "./suite/harness.ts";
 
-const SUBAGENT_FIXTURE_PATH = fileURLToPath(new URL("./fixtures/subagent-child.mjs", import.meta.url));
+const SUBAGENT_FIXTURE_PATH = fileURLToPath(new URL("./fixtures/subagent-child.ts", import.meta.url));
 
 const fixtureScenario = {
 	error: "error",

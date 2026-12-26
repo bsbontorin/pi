@@ -13,7 +13,7 @@
 		"check": "node scripts/check.mjs",
 		"check:all": "node scripts/check.mjs --all",
 		"check:pinned-deps": "node scripts/check-pinned-deps.ts",
-		"check:runtime-deps": "node scripts/check-runtime-deps.mjs",
+		"check:runtime-deps": "node scripts/check-runtime-deps.ts",
 		"check:install-lock:coding-agent": "node scripts/generate-coding-agent-install-lock.mjs --check",
 		"check:ts-imports": "node scripts/check-ts-relative-imports.ts",
 		"generate:models": "npm --prefix packages/ai run generate-models",

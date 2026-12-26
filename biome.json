@@ -25,6 +25,8 @@
 	},
 	"files": {
 		"includes": [
+			"scripts/check-runtime-deps.ts",
+			"scripts/workspace-packages.ts",
 			"scripts/alpine-lock.ts",
 			"scripts/check-model-type-comparison.ts",
 			"scripts/check-model-type-comparison.test.ts",

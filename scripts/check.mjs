@@ -25,7 +25,7 @@ const STEPS = [
 	["model type comparisons", ROOT, ["scripts/check-model-type-comparison.ts"]],
 	["pinned deps", ROOT, ["scripts/check-pinned-deps.ts"]],
 	["Alpine lock", ROOT, ["scripts/alpine-lock.ts", "--check"]],
-	["runtime deps", ROOT, ["scripts/check-runtime-deps.mjs"]],
+	["runtime deps", ROOT, ["scripts/check-runtime-deps.ts"]],
 	["ts imports", ROOT, ["scripts/check-ts-relative-imports.ts"]],
 	["coding-agent install lock", ROOT, ["scripts/generate-coding-agent-install-lock.mjs", "--check"]],
 	["tsc", ROOT, [TSC, "--noEmit", ...incremental("root")]],

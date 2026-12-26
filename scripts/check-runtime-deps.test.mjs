@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 
-const script = fileURLToPath(new URL("./check-runtime-deps.mjs", import.meta.url));
+const script = fileURLToPath(new URL("./check-runtime-deps.ts", import.meta.url));
 
 async function check(t, manifest, source, extraFiles = {}) {
 	const root = await mkdtemp(join(tmpdir(), "pi-runtime-deps-"));
@@ -68,6 +68,43 @@ const resolved = require.resolve("resolved/subpath");
 	for (const name of ["dev", "empty-import", "empty-export", "mixed-export", "lazy/subpath", "required", "resolved/subpath"]) {
 		assert.ok(result.stderr.includes(`${name} is not declared`), result.stderr);
 	}
+});
+
+test("checks literal template runtime loads but ignores nonliteral and builtin specifiers", async (t) => {
+	const result = await check(t, {}, `
+const a = import(` + "`missing-dynamic/subpath`" + `);
+const b = require(` + "`@scope/missing/subpath`" + `);
+const c = require.resolve("missing-resolve/subpath");
+const d = require(variable);
+import "cloudflare:workers";
+import "node:path";
+`);
+	assert.equal(result.status, 1);
+	for (const name of ["missing-dynamic/subpath", "@scope/missing/subpath", "missing-resolve/subpath"]) {
+		assert.ok(result.stderr.includes(`${name} is not declared`), result.stderr);
+	}
+	assert.doesNotMatch(result.stderr, /cloudflare:workers is not declared|node:path is not declared|variable is not declared/);
+});
+
+test("only examines direct public workspace packages with source directories", async (t) => {
+	const result = await check(t, {}, "", {
+		"packages/private/package.json": JSON.stringify({ name: "private", private: true }),
+		"packages/private/src/index.ts": 'import "private-dep";',
+		"packages/container/nested/package.json": JSON.stringify({ name: "nested" }),
+		"packages/container/nested/src/index.ts": 'import "nested-dep";',
+		"packages/no-source/package.json": JSON.stringify({ name: "no-source" }),
+	});
+	assert.equal(result.status, 0, result.stderr);
+});
+
+test("checks every public workspace independently, even with matching dependency in another", async (t) => {
+	const result = await check(t, { dependencies: { shared: "1.0.0" } }, 'import "shared";', {
+		"packages/second/package.json": JSON.stringify({ name: "second", version: "1.0.0" }),
+		"packages/second/src/index.ts": 'import "shared";',
+	});
+	assert.equal(result.status, 1);
+	assert.match(result.stderr, /shared is not declared in second's runtime dependencies/);
+	assert.doesNotMatch(result.stderr, /shared is not declared in example's runtime dependencies/);
 });
 
 test("allows imported JSON assets outside the TypeScript include pattern", async (t) => {

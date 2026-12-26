@@ -3,7 +3,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { isBuiltin } from "node:module";
 import { isAbsolute, join, relative, resolve } from "node:path";
-import { SyntaxKind } from "typescript/ast";
+import { type Node, type SourceFile, SyntaxKind } from "typescript/ast";
 import {
 	isCallExpression,
 	isExportDeclaration,
@@ -17,6 +17,7 @@ import {
 } from "typescript/ast/is";
 import { serverFS } from "typescript/fs";
 import { API } from "typescript/sync";
+import { getPublicWorkspacePackages } from "./workspace-packages.ts";
 
 // The API takes every file system callback or a sentinel for it; the ones not served from memory read the disk.
 const OS_FILE_SYSTEM = {
@@ -26,15 +27,21 @@ const OS_FILE_SYSTEM = {
 	stat: serverFS.useOS,
 	writeFile: serverFS.useOS,
 	removeFile: serverFS.useOS,
-};
-import { getPublicWorkspacePackages } from "./workspace-packages.mjs";
+} as const;
 
 // Packages without tsconfig.build.json are checked against a synthetic config.
 const fallbackConfigName = "tsconfig.runtime-deps-fallback.json";
 const fallbackConfig = JSON.stringify({ include: ["src/**/*"] });
-const failures = [];
+interface Manifest {
+	name: string;
+	dependencies?: Record<string, string>;
+	optionalDependencies?: Record<string, string>;
+	peerDependencies?: Record<string, string>;
+}
 
-function checkSource(source, manifest) {
+const failures: string[] = [];
+
+function checkSource(source: SourceFile, manifest: Manifest): void {
 	const file = source.fileName;
 	const declared = new Set([
 		manifest.name,
@@ -43,7 +50,7 @@ function checkSource(source, manifest) {
 		...Object.keys(manifest.peerDependencies ?? {}),
 	]);
 
-	function checkSpecifier(node) {
+	function checkSpecifier(node: Node | undefined): void {
 		if (!node || !(isStringLiteral(node) || isNoSubstitutionTemplateLiteral(node))) return;
 		const specifier = node.text;
 		// `cloudflare:` modules are built into the Workers runtime, like `node:` modules are into Node.
@@ -55,13 +62,16 @@ function checkSource(source, manifest) {
 		) {
 			return;
 		}
-		const name = specifier.split("/").slice(0, specifier.startsWith("@") ? 2 : 1).join("/");
+		const name = specifier
+			.split("/")
+			.slice(0, specifier.startsWith("@") ? 2 : 1)
+			.join("/");
 		if (declared.has(name)) return;
 		const { line } = source.getLineAndCharacterOfPosition(node.getStart(source));
 		failures.push(`${file}:${line + 1}: ${specifier} is not declared in ${manifest.name}'s runtime dependencies`);
 	}
 
-	function visit(node) {
+	function visit(node: Node): void {
 		if (isImportDeclaration(node)) {
 			const clause = node.importClause;
 			const bindings = clause?.namedBindings;
@@ -106,7 +116,7 @@ const packages = getPublicWorkspacePackages()
 		const configPath = resolve(directory, "tsconfig.build.json");
 		return {
 			sourceDirectory,
-			manifest: JSON.parse(readFileSync(join(directory, "package.json"), "utf8")),
+			manifest: JSON.parse(readFileSync(join(directory, "package.json"), "utf8")) as Manifest,
 			configPath: existsSync(configPath) ? configPath : resolve(directory, fallbackConfigName),
 		};
 	});
@@ -125,7 +135,7 @@ const api = new API({
 try {
 	const snapshot = api.createSnapshot({ openProjects: packages.map(({ configPath }) => configPath) });
 	for (const { sourceDirectory, manifest, configPath } of packages) {
-		const project = snapshot.getConfiguredProject(configPath);
+		const project = snapshot.getConfiguredProject(configPath)!;
 		const diagnostics = project.program.getConfigFileParsingDiagnostics();
 		if (diagnostics.length > 0) throw new Error(diagnostics.map((diagnostic) => diagnostic.text).join("\n"));
 		const roots = new Set(project.parsedCommandLine.fileNames.map((file) => resolve(file)));
@@ -138,7 +148,7 @@ try {
 			if (!roots.has(resolve(fileName))) {
 				failures.push(`${fileName} is excluded from ${manifest.name}'s build but imported by it`);
 			}
-			checkSource(project.program.getSourceFile(fileName), manifest);
+			checkSource(project.program.getSourceFile(fileName)!, manifest);
 		}
 	}
 } finally {

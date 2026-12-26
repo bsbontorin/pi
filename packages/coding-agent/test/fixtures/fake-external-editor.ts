@@ -1,6 +1,13 @@
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
+interface EditorCapture {
+	filePath: string;
+	content: string;
+	entries: string[];
+	directoryMode: number;
+}
+
 const capturePath = process.argv[2];
 const filePath = process.argv.at(-1);
 if (!capturePath || !filePath) {
@@ -8,16 +15,13 @@ if (!capturePath || !filePath) {
 }
 
 const directory = dirname(filePath);
-writeFileSync(
-	capturePath,
-	JSON.stringify({
-		filePath,
-		content: readFileSync(filePath, "utf-8"),
-		entries: readdirSync(directory),
-		directoryMode: statSync(directory).mode & 0o777,
-	}),
-	"utf-8",
-);
+const capture: EditorCapture = {
+	filePath,
+	content: readFileSync(filePath, "utf-8"),
+	entries: readdirSync(directory),
+	directoryMode: statSync(directory).mode & 0o777,
+};
+writeFileSync(capturePath, JSON.stringify(capture), "utf-8");
 
 if (process.argv.includes("--fail")) {
 	process.exit(1);

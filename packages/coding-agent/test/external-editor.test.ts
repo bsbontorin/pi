@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 import { type ExternalEditorResult, editInExternalEditor } from "../src/modes/interactive/external-editor.ts";
 
-const editorFixturePath = fileURLToPath(new URL("./fixtures/fake-external-editor.mjs", import.meta.url));
+const editorFixturePath = fileURLToPath(new URL("./fixtures/fake-external-editor.ts", import.meta.url));
 
 interface EditorCapture {
 	filePath: string;

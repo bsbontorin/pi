@@ -25,6 +25,7 @@
 	},
 	"files": {
 		"includes": [
+			"scripts/alpine-lock.ts",
 			"scripts/check-model-type-comparison.ts",
 			"scripts/check-model-type-comparison.test.ts",
 			"scripts/check-ts-relative-imports.ts",

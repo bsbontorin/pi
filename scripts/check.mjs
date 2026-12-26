@@ -24,7 +24,7 @@ const STEPS = [
 	["biome", ROOT, ["scripts/biome-check.ts", ...BIOME_SCOPE]],
 	["model type comparisons", ROOT, ["scripts/check-model-type-comparison.ts"]],
 	["pinned deps", ROOT, ["scripts/check-pinned-deps.ts"]],
-	["Alpine lock", ROOT, ["scripts/alpine-lock.mjs", "--check"]],
+	["Alpine lock", ROOT, ["scripts/alpine-lock.ts", "--check"]],
 	["runtime deps", ROOT, ["scripts/check-runtime-deps.mjs"]],
 	["ts imports", ROOT, ["scripts/check-ts-relative-imports.ts"]],
 	["coding-agent install lock", ROOT, ["scripts/generate-coding-agent-install-lock.mjs", "--check"]],

@@ -2,7 +2,18 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-function permits(values, target) {
+type LockEntry = {
+	os?: string[];
+	libc?: string[];
+	optional?: boolean;
+	extraneous?: boolean;
+	dependencies?: Record<string, string>;
+	optionalDependencies?: Record<string, string>;
+};
+
+type Lockfile = { packages: Record<string, LockEntry> };
+
+function permits(values: string[] | undefined, target: string): boolean {
 	if (!values) return true;
 	if (values.includes(`!${target}`)) return false;
 	const allowed = values.filter((value) => !value.startsWith("!"));
@@ -10,7 +21,7 @@ function permits(values, target) {
 }
 
 /** Remove entries that npm marked as outside the dependency graph. */
-export function pruneExtraneousLock(lock) {
+export function pruneExtraneousLock(lock: Lockfile): number {
 	let removed = 0;
 	for (const [path, entry] of Object.entries(lock.packages)) {
 		if (entry.extraneous) {
@@ -22,10 +33,10 @@ export function pruneExtraneousLock(lock) {
 }
 
 /** Remove optional packages that cannot run on Alpine, and their optional dependency edges. */
-export function pruneAlpineLock(lock) {
-	const removed = new Set();
+export function pruneAlpineLock(lock: Lockfile): number {
+	const removed = new Set<string>();
 	for (const [path, entry] of Object.entries(lock.packages)) {
-		const name = path.split("node_modules/").at(-1);
+		const name = path.split("node_modules/").at(-1)!;
 		const incompatible =
 			!permits(entry.os, "linux") ||
 			!permits(entry.libc, "musl") ||
@@ -36,7 +47,7 @@ export function pruneAlpineLock(lock) {
 		delete lock.packages[path];
 	}
 	for (const [path, entry] of Object.entries(lock.packages)) {
-		const name = path.split("node_modules/").at(-1);
+		const name = path.split("node_modules/").at(-1)!;
 		if (path.includes("node_modules/") && removed.has(name)) {
 			throw new Error(`Cannot safely prune ${name}: a compatible copy remains at ${path}`);
 		}
@@ -53,16 +64,14 @@ export function pruneAlpineLock(lock) {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
 	const mode = process.argv[2];
 	if (process.argv.length !== 3 || (mode !== "--check" && mode !== "--write")) {
-		console.error("Usage: node scripts/alpine-lock.mjs --check|--write");
+		console.error("Usage: node scripts/alpine-lock.ts --check|--write");
 		process.exitCode = 2;
 	} else {
-		const files = [
-			"package-lock.json",
-		];
+		const files = ["package-lock.json"];
 		const results = files.map((file) => {
 			const path = new URL(`../${file}`, import.meta.url);
 			const original = readFileSync(path, "utf8");
-			const lock = JSON.parse(original);
+			const lock = JSON.parse(original) as Lockfile;
 			const indent = original.match(/^([ \t]+)"/m)?.[1] ?? "\t";
 			const extraneous = pruneExtraneousLock(lock);
 			const removed = pruneAlpineLock(lock);
@@ -71,9 +80,13 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
 		for (const { file, path, original, removed, extraneous, result } of results) {
 			if (mode === "--write") {
 				if (result !== original) writeFileSync(path, result);
-				console.log(`${file}: removed ${removed} non-Alpine optional packages and ${extraneous} extraneous entries.`);
+				console.log(
+					`${file}: removed ${removed} non-Alpine optional packages and ${extraneous} extraneous entries.`,
+				);
 			} else if (result !== original) {
-				console.error(`${file} contains incompatible or extraneous entries; run node scripts/alpine-lock.mjs --write`);
+				console.error(
+					`${file} contains incompatible or extraneous entries; run node scripts/alpine-lock.ts --write`,
+				);
 				process.exitCode = 1;
 			} else {
 				console.log(`${file}: Alpine lock is up to date.`);

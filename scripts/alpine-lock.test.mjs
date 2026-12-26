@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
+import { cpSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { spawnSync } from "node:child_process";
 import { test } from "node:test";
-import { pruneAlpineLock, pruneExtraneousLock } from "./alpine-lock.mjs";
+import { pruneAlpineLock, pruneExtraneousLock } from "./alpine-lock.ts";
 
 test("removes extraneous lock entries without removing required packages", () => {
 	const lock = {
@@ -38,6 +42,45 @@ test("removes only incompatible optional packages and their edges", () => {
 	assert.deepEqual(lock.packages["node_modules/tool"].optionalDependencies, { "tool-linux-musl": "1.0.0" });
 	assert.ok(lock.packages["node_modules/tool-linux-musl"]);
 	assert.equal(pruneAlpineLock(lock), 0);
+});
+
+test("retains Linux musl packages for both architectures and wasm regardless of CPU metadata", () => {
+	const lock = {
+		packages: {
+			"node_modules/linux-x64": { optional: true, os: ["linux"], libc: ["musl"], cpu: ["x64"] },
+			"node_modules/linux-arm64": { optional: true, os: ["linux"], libc: ["musl"], cpu: ["arm64"] },
+			"node_modules/wasm": { optional: true, cpu: ["wasm32"] },
+			"node_modules/not-musl": { optional: true, libc: ["!musl"] },
+		},
+	};
+	assert.equal(pruneAlpineLock(lock), 1);
+	assert.ok(lock.packages["node_modules/linux-x64"]);
+	assert.ok(lock.packages["node_modules/linux-arm64"]);
+	assert.ok(lock.packages["node_modules/wasm"]);
+	assert.equal(lock.packages["node_modules/not-musl"], undefined);
+});
+
+test("CLI checks and writes only a safe Alpine lock", () => {
+	const root = mkdtempSync(join(tmpdir(), "alpine-lock-"));
+	try {
+		mkdirSync(join(root, "scripts"));
+		cpSync(new URL("./alpine-lock.ts", import.meta.url), join(root, "scripts", "alpine-lock.ts"));
+		const file = join(root, "package-lock.json");
+		const run = (...args) => spawnSync(process.execPath, [join(root, "scripts", "alpine-lock.ts"), ...args], { encoding: "utf8" });
+		const lock = { packages: { "": { optionalDependencies: { bad: "1" } }, "node_modules/bad": { optional: true, os: ["!linux"] } } };
+		writeFileSync(file, `${JSON.stringify(lock, null, 2)}\n`);
+		assert.equal(run("--check").status, 1);
+		assert.equal(run("--write").status, 0);
+		assert.equal(run("--check").status, 0);
+		assert.equal(run("--other").status, 2);
+		assert.deepEqual(JSON.parse(readFileSync(file, "utf8")).packages[""].optionalDependencies, {});
+		const invalid = `${JSON.stringify({ packages: { "node_modules/bad": { os: ["!linux"] } } }, null, 2)}\n`;
+		writeFileSync(file, invalid);
+		assert.notEqual(run("--write").status, 0);
+		assert.equal(readFileSync(file, "utf8"), invalid);
+	} finally {
+		rmSync(root, { recursive: true, force: true });
+	}
 });
 
 test("refuses incompatible required packages or required dependency edges", () => {

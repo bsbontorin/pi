@@ -1,5 +1,6 @@
-import { existsSync, globSync, readFileSync, statSync } from "node:fs";
-import { dirname, isAbsolute, posix, relative, resolve, sep } from "node:path";
+import { existsSync, globSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, isAbsolute, join, posix, relative, resolve, sep } from "node:path";
 import { lexer, type Token, type Tokens, walkTokens } from "marked";
 import { describe, expect, it } from "vitest";
 
@@ -118,6 +119,30 @@ function markdownLinks(markdown: string): string[] {
 	return links;
 }
 
+// This validation intentionally covers Markdown image tokens only; HTML <img> references are outside its scope.
+function markdownImages(markdown: string): string[] {
+	const images: string[] = [];
+	walkTokens(lexer(markdown), (token: Token) => {
+		if (token.type === "image") images.push((token as Tokens.Image).href);
+	});
+	return images;
+}
+
+function isLocalDocumentationReference(href: string): boolean {
+	return !(/^[a-z][a-z\d+.-]*:/i.test(href) || href.startsWith("//") || href.startsWith("/"));
+}
+
+function resolveDocumentationImage(root: string, source: string, href: string): string {
+	const path = href.split(/[?#]/, 1)[0];
+	let decodedPath = path;
+	try {
+		decodedPath = decodeURIComponent(path);
+	} catch {
+		// Keep malformed URLs on their original path so the caller reports them as broken.
+	}
+	return resolve(root, dirname(source), decodedPath);
+}
+
 function isFile(path: string): boolean {
 	return existsSync(path) && statSync(path).isFile();
 }
@@ -129,6 +154,34 @@ function publicSlug(path: string): string {
 }
 
 describe("coding-agent documentation", () => {
+	it("resolves percent-encoded local Markdown image paths without fetching URLs", () => {
+		const root = mkdtempSync(join(tmpdir(), "pi-documentation-images-"));
+		try {
+			mkdirSync(resolve(root, "images"), { recursive: true });
+			writeFileSync(resolve(root, "images", "my image.png"), "fixture");
+			writeFileSync(resolve(root, "outside.png"), "fixture");
+			const markdown = "![fixture](images/my%20image.png)";
+			const [href] = markdownImages(markdown);
+
+			expect(href).toBe("images/my%20image.png");
+			expect(isFile(resolveDocumentationImage(root, "guide.md", href))).toBe(true);
+			expect(isFile(resolveDocumentationImage(root, "nested/guide.md", "../outside.png"))).toBe(true);
+		} finally {
+			rmSync(root, { recursive: true, force: true });
+		}
+	});
+
+	it("does not validate remote, data, protocol-relative, or absolute Markdown images", () => {
+		const markdown = [
+			"![remote](https://example.com/image.png)",
+			"![protocol-relative](//cdn.example.com/image.png)",
+			"![data](data:image/png;base64,AAAA)",
+			"![absolute](/images/image.png)",
+		].join("\n");
+
+		expect(markdownImages(markdown).every((href) => !isLocalDocumentationReference(href))).toBe(true);
+	});
+
 	it("has valid navigation and no orphaned Markdown pages", () => {
 		const allPages = globSync("**/*.md", { cwd: docsRoot })
 			.map((path) => path.replaceAll("\\", "/"))
@@ -150,13 +203,21 @@ describe("coding-agent documentation", () => {
 		const reachable = new Set<string>();
 		const pending = roots.filter((path) => isFile(resolve(docsRoot, path)));
 		const brokenLinks: string[] = [];
+		const brokenImages: string[] = [];
 		while (pending.length > 0) {
 			const source = pending.shift();
 			if (source === undefined || reachable.has(source)) continue;
 			reachable.add(source);
 
-			for (const href of markdownLinks(readFileSync(resolve(docsRoot, source), "utf8"))) {
-				if (/^[a-z][a-z\d+.-]*:/i.test(href) || href.startsWith("//") || href.startsWith("/")) continue;
+			const markdown = readFileSync(resolve(docsRoot, source), "utf8");
+			for (const href of markdownImages(markdown)) {
+				if (!isLocalDocumentationReference(href)) continue;
+				const imagePath = resolveDocumentationImage(docsRoot, source, href);
+				if (!isFile(imagePath)) brokenImages.push(`${source} -> ${href}`);
+			}
+
+			for (const href of markdownLinks(markdown)) {
+				if (!isLocalDocumentationReference(href)) continue;
 				const linkedPath = href.split(/[?#]/, 1)[0];
 				if (!linkedPath.endsWith(".md")) continue;
 
@@ -178,6 +239,7 @@ describe("coding-agent documentation", () => {
 			...(duplicateRoots.length > 0 ? [`Duplicate navigation paths: ${duplicateRoots.join(", ")}`] : []),
 			...(missingRoots.length > 0 ? [`Missing navigation pages: ${missingRoots.join(", ")}`] : []),
 			...(brokenLinks.length > 0 ? [`Broken local Markdown links: ${brokenLinks.sort().join(", ")}`] : []),
+			...(brokenImages.length > 0 ? [`Broken local documentation images: ${brokenImages.sort().join(", ")}`] : []),
 			...(slugCollisions.length > 0 ? [`Duplicate public documentation slugs: ${slugCollisions.join("; ")}`] : []),
 			...(orphanedPages.length > 0 ? [`Orphaned Markdown pages: ${orphanedPages.join(", ")}`] : []),
 		];

@@ -1,8 +1,8 @@
-// A host that starts helper-server.mjs, prints the helper's pid once known, then exits without closing the transport.
+// A host that starts helper-server.ts, prints the helper's pid once known, then exits without closing the transport.
 import { fileURLToPath } from "node:url";
 import { StdioTransport } from "../../src/transports/stdio.ts";
 
-const server = fileURLToPath(new URL("./helper-server.mjs", import.meta.url));
+const server = fileURLToPath(new URL("./helper-server.ts", import.meta.url));
 const transport = new StdioTransport({
 	command: process.execPath,
 	args: [server],

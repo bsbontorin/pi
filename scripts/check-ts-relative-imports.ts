@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { relative, resolve } from "node:path";
-import { SyntaxKind } from "typescript/ast";
+import { type ImportTypeNode, type Node, type StringLiteralLikeNode, SyntaxKind } from "typescript/ast";
 import {
 	isCallExpression,
 	isExportDeclaration,
@@ -22,18 +22,19 @@ const files = execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--
 })
 	.split("\0")
 	.filter(
-		(file) => file !== "" && !file.endsWith(".d.ts") && existsSync(file) && CANDIDATE.test(readFileSync(file, "utf8")),
+		(file) =>
+			file !== "" && !file.endsWith(".d.ts") && existsSync(file) && CANDIDATE.test(readFileSync(file, "utf8")),
 	);
 
-function isStringLiteralLike(node) {
+function isStringLiteralLike(node: Node | undefined): node is StringLiteralLikeNode {
 	return node !== undefined && (isStringLiteral(node) || isNoSubstitutionTemplateLiteral(node));
 }
 
-function isRelativeJavaScriptSpecifier(specifier) {
+function isRelativeJavaScriptSpecifier(specifier: string): boolean {
 	return /^\.\.?\//.test(specifier) && /\.js(?:[?#].*)?$/.test(specifier);
 }
 
-function getImportTypeSpecifier(node) {
+function getImportTypeSpecifier(node: ImportTypeNode): StringLiteralLikeNode | undefined {
 	if (!isLiteralTypeNode(node.argument)) return undefined;
 	if (!isStringLiteralLike(node.argument.literal)) return undefined;
 	return node.argument.literal;
@@ -41,7 +42,7 @@ function getImportTypeSpecifier(node) {
 
 if (files.length === 0) process.exit(0);
 
-const failures = [];
+const failures: string[] = [];
 
 // Each candidate parsed on its own: only its syntax is walked, so no project or program is needed.
 const api = new API({ cwd: process.cwd() });
@@ -51,13 +52,13 @@ try {
 		// Released with the API at the end (api.close()); a handful of files.
 		const { sourceFile } = api.createSourceFile(resolve(file), readFileSync(file, "utf8"));
 
-		function checkSpecifier(node) {
+		function checkSpecifier(node: StringLiteralLikeNode): void {
 			if (!isRelativeJavaScriptSpecifier(node.text)) return;
 			const { line, character } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile));
 			failures.push(`${relative(".", file)}:${line + 1}:${character + 1}: ${node.text}`);
 		}
 
-		function visit(node) {
+		function visit(node: Node): void {
 			if (isImportDeclaration(node) && isStringLiteralLike(node.moduleSpecifier)) {
 				checkSpecifier(node.moduleSpecifier);
 			} else if (isExportDeclaration(node) && isStringLiteralLike(node.moduleSpecifier)) {

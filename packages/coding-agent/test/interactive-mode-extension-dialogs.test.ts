@@ -291,6 +291,27 @@ describe("InteractiveMode extension dialogs", () => {
 		expect(context.programStatus.setBlocked).toHaveBeenCalledTimes(4);
 	});
 
+	it("disposes a registered overlay once when its completion callback is called", async () => {
+		const context = createContext();
+		const dispose = vi.fn();
+		let done!: (result: string) => void;
+		const result = context.showExtensionCustom<string>(
+			(_tui, _theme, _keybindings, finish) => {
+				done = finish;
+				return Object.assign(new Text("overlay"), { dispose });
+			},
+			{ overlay: true },
+		);
+		await Promise.resolve();
+		expect(context.overlays).toHaveLength(1);
+		done("finished");
+		await expect(result).resolves.toBe("finished");
+		done("again");
+		expect(dispose).toHaveBeenCalledOnce();
+		expect(context.overlays).toHaveLength(0);
+		expect(context.extensionOverlays.size).toBe(0);
+	});
+
 	// Regression for #11816: /reload and session switches drop overlays without calling done().
 	it("clears overlay blocked status when the extension UI is reset", async () => {
 		const context = createContext();
@@ -308,7 +329,8 @@ describe("InteractiveMode extension dialogs", () => {
 			setWorkingIndicator: vi.fn(),
 			setHiddenThinkingLabel: vi.fn(),
 		});
-		void context.showExtensionCustom<string>(() => new Text("question"), {
+		const dispose = vi.fn();
+		void context.showExtensionCustom<string>(() => Object.assign(new Text("question"), { dispose }), {
 			overlay: true,
 			blocked: { kind: "question", message: "Question?" },
 		});
@@ -322,6 +344,7 @@ describe("InteractiveMode extension dialogs", () => {
 		expect(context.programStatus.setBlocked).toHaveBeenLastCalledWith("extension-overlay:0", undefined);
 		expect(context.extensionOverlays.size).toBe(0);
 		expect(context.overlays).toHaveLength(0);
+		expect(dispose).toHaveBeenCalledOnce();
 	});
 
 	// Regression for #11431: replacing the editor while a dialog was open hid the dialog and left it unanswerable.

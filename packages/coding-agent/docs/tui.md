@@ -145,9 +145,9 @@ Focused overlays retain input ownership across ordinary renders. If another comp
 
 Treat each custom component instance as belonging to one interaction. Create a new instance when starting that interaction again.
 
-Finish the interaction with the completion callback supplied to the component factory. It resolves the `ctx.ui.custom()` promise and disposes the component. Do not call `OverlayHandle.hide()` on an overlay created by `ctx.ui.custom()`.
+Finish the interaction with the completion callback supplied to the component factory. Once the component has been registered, the callback resolves the `ctx.ui.custom()` promise and disposes the component; resetting the extension UI also disposes registered overlays. If the callback runs before the factory returns (or before an async factory resolves), the component is not registered and is not disposed by this cleanup. Do not call `OverlayHandle.hide()` on an overlay created by `ctx.ui.custom()`.
 
-See [`overlay-qa-tests.ts`](../examples/extensions/overlay-qa-tests.ts) for positioning, stacking, focus, responsive visibility, and animation behavior.
+See the [overlay tests](../../tui/test/overlay-options.test.ts) and [non-capturing overlay tests](../../tui/test/overlay-non-capturing.test.ts) for positioning, stacking, focus, and responsive visibility behavior.
 
 ## Apply themes correctly
 

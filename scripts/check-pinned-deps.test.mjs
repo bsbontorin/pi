@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 
-const script = fileURLToPath(new URL("./check-pinned-deps.mjs", import.meta.url));
+const script = fileURLToPath(new URL("./check-pinned-deps.ts", import.meta.url));
 
 async function check(t, manifest) {
 	const root = await mkdtemp(join(tmpdir(), "pi-pinned-deps-"));
@@ -52,6 +52,15 @@ test("accepts exact internal and external versions, exact registry aliases, and 
 		optionalDependencies: { "@earendil-works/pi-tui": "1.2.0-rc.1" },
 	});
 	assert.equal(result.status, 0, result.stderr);
+});
+
+test("rejects non-string dependency specifiers and malformed sections", async (t) => {
+	const invalidVersion = await check(t, { dependencies: { invalid: 123 } });
+	assert.equal(invalidVersion.status, 1);
+	assert.match(invalidVersion.stderr, /dependencies\.invalid must be pinned/);
+	const invalidSection = await check(t, { dependencies: [] });
+	assert.notEqual(invalidSection.status, 0);
+	assert.match(invalidSection.stderr, /dependencies must be an object/);
 });
 
 test("rejects registry alias ranges", async (t) => {

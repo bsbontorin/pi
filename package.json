@@ -12,7 +12,7 @@
 		"build:native:linux": "npm --prefix packages/tui run build:native:linux",
 		"check": "node scripts/check.mjs",
 		"check:all": "node scripts/check.mjs --all",
-		"check:pinned-deps": "node scripts/check-pinned-deps.mjs",
+		"check:pinned-deps": "node scripts/check-pinned-deps.ts",
 		"check:runtime-deps": "node scripts/check-runtime-deps.mjs",
 		"check:install-lock:coding-agent": "node scripts/generate-coding-agent-install-lock.mjs --check",
 		"check:ts-imports": "node scripts/check-ts-relative-imports.mjs",

@@ -25,6 +25,8 @@
 	},
 	"files": {
 		"includes": [
+			"scripts/biome-check.ts",
+			"scripts/biome-check.test.ts",
 			"scripts/model-catalog-protocol.ts",
 			"scripts/model-catalog-protocol.test.ts",
 			"scripts/overlay-example.test.ts",

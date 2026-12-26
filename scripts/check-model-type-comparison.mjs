@@ -22,7 +22,7 @@ const COMPARISON = /\.type\s*(?:===|!==|==|!=)\s*(["'])chat\1|(["'])chat\2\s*(?:
 const MESSAGE =
 	"Chat models may omit type. Use isModelType(model, 'chat') or getModelType(model) instead of comparing type to 'chat'.";
 
-// Tracked and untracked files, .gitignore respected, as biome-check.mjs lists them; a deleted tracked file left out.
+// Tracked and untracked files, .gitignore respected, as biome-check.ts lists them; a deleted tracked file left out.
 const pathspecs = FILES.map((glob) => `:(glob)${glob}`);
 const files = execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", ...pathspecs], {
 	encoding: "utf8",

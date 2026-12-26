@@ -1,7 +1,7 @@
 // `npm run check`: the repository's package checks, side by side instead of one after another.
 // Each step is a Node command (no shell). A step's output is printed
 // in one piece once it ends, under its name; the run fails if any step failed.
-// Biome checks only the files changed against origin/main (`biome-check.mjs --changed`); CI and `--all` check every
+// Biome checks only the files changed against origin/main (`biome-check.ts --changed`); CI and `--all` check every
 // file.
 // Usage: node scripts/check.mjs [--all]
 import { spawn } from "node:child_process";
@@ -21,7 +21,7 @@ const incremental = (name) => ["--incremental", "--tsBuildInfoFile", join(CACHE,
 
 /** Each step: a name, its folder and its arguments to Node. */
 const STEPS = [
-	["biome", ROOT, ["scripts/biome-check.mjs", ...BIOME_SCOPE]],
+	["biome", ROOT, ["scripts/biome-check.ts", ...BIOME_SCOPE]],
 	["model type comparisons", ROOT, ["scripts/check-model-type-comparison.mjs"]],
 	["pinned deps", ROOT, ["scripts/check-pinned-deps.ts"]],
 	["Alpine lock", ROOT, ["scripts/alpine-lock.mjs", "--check"]],

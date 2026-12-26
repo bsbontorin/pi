@@ -7,8 +7,8 @@ const write = process.argv.includes("--write");
 const changed = process.argv.includes("--changed") ? changedFiles() : undefined;
 if (changed?.length === 0) process.exit(0);
 
-function changedFiles() {
-	const git = (...args) => {
+function changedFiles(): string[] | undefined {
+	const git = (...args: string[]): string[] | undefined => {
 		const result = spawnSync("git", args, { encoding: "utf8" });
 		return result.status === 0 ? result.stdout.split("\n").filter(Boolean) : undefined;
 	};

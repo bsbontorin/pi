@@ -3,7 +3,7 @@
 // sum of their times; side by side the run takes about as long as vitest. Arguments go to vitest. The node:test suites'
 // output is printed after vitest's, each under its name.
 
-import { spawn } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import { join } from "node:path";
 
 const root = join(import.meta.dirname, "..");
@@ -18,7 +18,7 @@ const suites = [
 ];
 
 const buffered = suites.map(({ name, cwd, args }) => {
-	const output = [];
+	const output: Buffer[] = [];
 	const child = spawn(process.execPath, args, { cwd, stdio: ["ignore", "pipe", "pipe"] });
 	child.stdout.on("data", (chunk) => output.push(chunk));
 	child.stderr.on("data", (chunk) => output.push(chunk));
@@ -40,7 +40,10 @@ for (const { name, output, code } of buffered) {
 }
 process.exitCode = failed ? 1 : 0;
 
-/** The exit code of `child` once it ended (1 when a signal ended it). */
-function exitCode(child) {
-	return new Promise((resolve) => child.on("close", (code) => resolve(code ?? 1)));
+/** The exit code of `child` once it ended (1 on spawn failure or signal). */
+function exitCode(child: ChildProcess): Promise<number> {
+	return new Promise((resolve) => {
+		child.on("error", (error) => console.error(`Unable to start test suite: ${error.message}`));
+		child.on("close", (code) => resolve(code ?? 1));
+	});
 }

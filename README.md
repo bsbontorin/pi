@@ -22,7 +22,7 @@ the selected provider.
 
 When refreshing dependencies, run `npm install --package-lock-only --ignore-scripts`
 followed by `node scripts/alpine-lock.ts --write` and
-`node scripts/generate-coding-agent-install-lock.mjs`. The Alpine lock filter
+`node scripts/generate-coding-agent-install-lock.ts`. The Alpine lock filter
 removes incompatible optional packages, their optional dependency edges and
 extraneous entries; `npm ci` continues to verify and install the remaining locked
 packages.

@@ -4,6 +4,64 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, posix, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+type StringMap = Record<string, string>;
+type JsonObject = Record<string, unknown>;
+
+type PackageJson = JsonObject & {
+	name: string;
+	version: string;
+	dependencies?: StringMap;
+	optionalDependencies?: StringMap;
+	peerDependencies?: StringMap;
+	peerDependenciesMeta?: JsonObject;
+	overrides?: JsonObject;
+	engines?: JsonObject;
+	license?: string;
+	bin?: string | StringMap;
+	os?: string[];
+	cpu?: string[];
+	libc?: string[];
+};
+
+type LockPackageEntry = JsonObject & {
+	name?: string;
+	version?: string;
+	resolved?: string;
+	dependencies?: StringMap;
+	optionalDependencies?: StringMap;
+	peerDependencies?: StringMap;
+	peerDependenciesMeta?: JsonObject;
+	dev?: boolean;
+	devOptional?: boolean;
+	extraneous?: boolean;
+	link?: boolean;
+	hasInstallScript?: boolean;
+};
+
+type RootLock = {
+	lockfileVersion: number;
+	packages: Record<string, LockPackageEntry>;
+};
+
+type InstallLock = {
+	name: string;
+	version: string;
+	lockfileVersion: number;
+	requires: true;
+	packages: Record<string, LockPackageEntry>;
+};
+
+type ReadonlyDependencySource = Pick<PackageJson, "dependencies" | "optionalDependencies">;
+type QueueItem = {
+	name: string;
+	sourceFrom: string;
+	sourceBase?: string;
+	outputBase?: string;
+};
+type Workspace = {
+	lockPath: string;
+	packageJson: PackageJson;
+};
 const scriptDir = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(scriptDir, "..");
 const codingAgentDir = join(repoRoot, "packages/coding-agent");
@@ -18,32 +76,22 @@ const allowedInstallScriptPackages = new Map([
 	["protobufjs@7.6.6", "postinstall only warns about protobufjs version scheme mismatches"],
 ]);
 
-const args = new Set(process.argv.slice(2));
-const checkOnly = args.has("--check");
-
-for (const arg of args) {
-	if (arg !== "--check") {
-		console.error(`Unknown argument: ${arg}`);
-		process.exit(1);
-	}
+function readJson<T>(path: string): T {
+	return JSON.parse(readFileSync(path, "utf8")) as T;
 }
 
-function readJson(path) {
-	return JSON.parse(readFileSync(path, "utf8"));
-}
-
-function packageDependencies(entry) {
+function packageDependencies(entry: ReadonlyDependencySource): StringMap {
 	return {
 		...(entry.dependencies ?? {}),
 		...(entry.optionalDependencies ?? {}),
 	};
 }
 
-function sortedObject(object) {
+function sortedObject(object: JsonObject): JsonObject {
 	return Object.fromEntries(Object.entries(object).sort(([a], [b]) => a.localeCompare(b)));
 }
 
-function sortedPackageEntry(entry) {
+function sortedPackageEntry(entry: LockPackageEntry): LockPackageEntry {
 	const fieldOrder = [
 		"name",
 		"version",
@@ -64,7 +112,7 @@ function sortedPackageEntry(entry) {
 		"deprecated",
 		"funding",
 	];
-	const sorted = {};
+	const sorted: LockPackageEntry = {};
 
 	for (const field of fieldOrder) {
 		if (entry[field] !== undefined) {
@@ -79,7 +127,7 @@ function sortedPackageEntry(entry) {
 	return sorted;
 }
 
-function copyLockEntry(entry) {
+function copyLockEntry(entry: LockPackageEntry): LockPackageEntry {
 	const copied = { ...entry };
 	delete copied.dev;
 	delete copied.devOptional;
@@ -88,8 +136,8 @@ function copyLockEntry(entry) {
 	return sortedPackageEntry(copied);
 }
 
-function copyPackageJsonEntry(packageJson, options) {
-	const entry = options.includeName
+function copyPackageJsonEntry(packageJson: PackageJson, options: { includeName: boolean }): LockPackageEntry {
+	const entry: LockPackageEntry = options.includeName
 		? { name: packageJson.name, version: packageJson.version }
 		: { version: packageJson.version };
 
@@ -104,16 +152,17 @@ function copyPackageJsonEntry(packageJson, options) {
 		"os",
 		"cpu",
 		"libc",
-	]) {
-		if (packageJson[field] !== undefined) {
-			entry[field] = packageJson[field];
+	] as const) {
+		const value = (packageJson as JsonObject)[field];
+		if (value !== undefined) {
+			(entry as JsonObject)[field] = value;
 		}
 	}
 
 	return sortedPackageEntry(entry);
 }
 
-function packageNameFromLockPath(lockPath) {
+function packageNameFromLockPath(lockPath: string): string | undefined {
 	const marker = "node_modules/";
 	const index = lockPath.lastIndexOf(marker);
 	if (index === -1) {
@@ -127,17 +176,17 @@ function packageNameFromLockPath(lockPath) {
 	return parts[0];
 }
 
-function registryTarballUrl(packageName, version) {
+function registryTarballUrl(packageName: string, version: string): string {
 	const tarballName = packageName.startsWith("@") ? packageName.split("/")[1] : packageName;
 	return `https://registry.npmjs.org/${packageName}/-/${tarballName}-${version}.tgz`;
 }
 
-function isExactVersionSpec(spec) {
+function isExactVersionSpec(spec: string): boolean {
 	return /^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/.test(spec);
 }
 
-function getInternalWorkspaces(lockPackages) {
-	const workspaces = new Map();
+function getInternalWorkspaces(lockPackages: Record<string, LockPackageEntry>): Map<string, Workspace> {
+	const workspaces = new Map<string, Workspace>();
 
 	for (const [lockPath, entry] of Object.entries(lockPackages)) {
 		if (!lockPath.startsWith("packages/") || lockPath.includes("/node_modules/") || !entry.name || !entry.version) {
@@ -149,15 +198,19 @@ function getInternalWorkspaces(lockPackages) {
 
 		workspaces.set(entry.name, {
 			lockPath,
-			packageJson: readJson(join(repoRoot, lockPath, "package.json")),
+			packageJson: readJson<PackageJson>(join(repoRoot, lockPath, "package.json")),
 		});
 	}
 
 	return workspaces;
 }
 
-function resolveExternalDependency(lockPackages, packageName, fromLockPath) {
-	const candidateDirs = [];
+function resolveExternalDependency(
+	lockPackages: Record<string, LockPackageEntry>,
+	packageName: string,
+	fromLockPath: string,
+): string {
+	const candidateDirs: string[] = [];
 	let current = fromLockPath;
 
 	while (current) {
@@ -170,7 +223,7 @@ function resolveExternalDependency(lockPackages, packageName, fromLockPath) {
 	}
 	candidateDirs.push("");
 
-	const tried = new Set();
+	const tried = new Set<string>();
 	for (const directory of candidateDirs) {
 		const candidate = directory ? `${directory}/node_modules/${packageName}` : `node_modules/${packageName}`;
 		if (tried.has(candidate)) {
@@ -199,7 +252,13 @@ function resolveExternalDependency(lockPackages, packageName, fromLockPath) {
 	);
 }
 
-function addInternalWorkspace(installLockPackages, addedPaths, queue, name, workspace) {
+function addInternalWorkspace(
+	installLockPackages: Record<string, LockPackageEntry>,
+	addedPaths: Set<string>,
+	queue: QueueItem[],
+	name: string,
+	workspace: Workspace,
+): void {
 	const packageJson = workspace.packageJson;
 	const outputPath = `node_modules/${name}`;
 	const entry = copyPackageJsonEntry(packageJson, { includeName: false });
@@ -218,7 +277,13 @@ function addInternalWorkspace(installLockPackages, addedPaths, queue, name, work
 	}
 }
 
-function addExternalPackage(lockPackages, installLockPackages, addedPaths, queue, item) {
+function addExternalPackage(
+	lockPackages: Record<string, LockPackageEntry>,
+	installLockPackages: Record<string, LockPackageEntry>,
+	addedPaths: Set<string>,
+	queue: QueueItem[],
+	item: QueueItem,
+): void {
 	const sourceLockPath = resolveExternalDependency(lockPackages, item.name, item.sourceFrom);
 	const outputLockPath =
 		item.sourceBase && sourceLockPath.startsWith(`${item.sourceBase}/`)
@@ -229,6 +294,9 @@ function addExternalPackage(lockPackages, installLockPackages, addedPaths, queue
 	}
 
 	const entry = lockPackages[sourceLockPath];
+	if (!entry) {
+		throw new Error(`Resolved lockfile entry ${sourceLockPath} is missing`);
+	}
 	installLockPackages[outputLockPath] = copyLockEntry(entry);
 	addedPaths.add(outputLockPath);
 
@@ -242,8 +310,8 @@ function addExternalPackage(lockPackages, installLockPackages, addedPaths, queue
 	}
 }
 
-function createInstallerPackageJson(codingAgentPackage) {
-	const packageJson = {
+function createInstallerPackageJson(codingAgentPackage: PackageJson): PackageJson {
+	const packageJson: PackageJson = {
 		name: installPackageName,
 		version: codingAgentPackage.version,
 		private: true,
@@ -261,8 +329,8 @@ function createInstallerPackageJson(codingAgentPackage) {
 	return packageJson;
 }
 
-function createRootLockEntry(installerPackageJson) {
-	const entry = {
+function createRootLockEntry(installerPackageJson: PackageJson): LockPackageEntry {
+	const entry: LockPackageEntry = {
 		name: installerPackageJson.name,
 		version: installerPackageJson.version,
 		dependencies: installerPackageJson.dependencies,
@@ -273,11 +341,24 @@ function createRootLockEntry(installerPackageJson) {
 	return sortedPackageEntry(entry);
 }
 
-function validateGeneratedFiles(installerPackageJson, installLock, internalNames) {
-	const errors = [];
+function sameStringMap(left: StringMap | undefined, right: StringMap | undefined): boolean {
+	const leftEntries = Object.entries(left ?? {});
+	const rightEntries = Object.entries(right ?? {});
+	if (leftEntries.length !== rightEntries.length) {
+		return false;
+	}
+	return leftEntries.every(([name, version]) => right?.[name] === version);
+}
+
+function validateGeneratedFiles(
+	installerPackageJson: PackageJson,
+	installLock: InstallLock,
+	internalNames: Set<string>,
+): void {
+	const errors: string[] = [];
 	const rootEntry = installLock.packages[""];
-	const includedPackageNames = new Set();
-	const seenAllowedInstallScriptPackages = new Set();
+	const includedPackageNames = new Set<string>();
+	const seenAllowedInstallScriptPackages = new Set<string>();
 
 	if (installLock.lockfileVersion !== 3) {
 		errors.push("package-lock.json must use lockfileVersion 3");
@@ -290,7 +371,7 @@ function validateGeneratedFiles(installerPackageJson, installLock, internalNames
 			`lockfile version ${installLock.version} does not match package.json version ${installerPackageJson.version}`,
 		);
 	}
-	if (JSON.stringify(rootEntry?.dependencies ?? {}) !== JSON.stringify(installerPackageJson.dependencies)) {
+	if (!sameStringMap(rootEntry?.dependencies, installerPackageJson.dependencies)) {
 		errors.push("lockfile root dependencies do not match package.json dependencies");
 	}
 
@@ -313,7 +394,9 @@ function validateGeneratedFiles(installerPackageJson, installLock, internalNames
 			(packageName.startsWith(internalPackagePrefix) || internalPackageNames.has(packageName)) &&
 			entry.version !== installerPackageJson.version
 		) {
-			errors.push(`${lockPath} internal package version ${entry.version} does not match ${installerPackageJson.version}`);
+			errors.push(
+				`${lockPath} internal package version ${entry.version} does not match ${installerPackageJson.version}`,
+			);
 		}
 		if (entry.hasInstallScript) {
 			if (!packageName || !entry.version) {
@@ -345,7 +428,7 @@ function validateGeneratedFiles(installerPackageJson, installLock, internalNames
 
 	for (const [lockPath, entry] of Object.entries(installLock.packages)) {
 		for (const [dependencyName, dependencySpec] of Object.entries(packageDependencies(entry))) {
-			let dependencyLockPath;
+			let dependencyLockPath: string;
 			try {
 				dependencyLockPath = resolveExternalDependency(installLock.packages, dependencyName, lockPath);
 			} catch {
@@ -354,6 +437,10 @@ function validateGeneratedFiles(installerPackageJson, installLock, internalNames
 			}
 
 			const dependencyEntry = installLock.packages[dependencyLockPath];
+			if (!dependencyEntry?.version) {
+				errors.push(`${lockPath || "root"} dependency ${dependencyName} has no version`);
+				continue;
+			}
 			if (isExactVersionSpec(dependencySpec) && dependencyEntry.version !== dependencySpec) {
 				errors.push(
 					`${lockPath || "root"} dependency ${dependencyName}@${dependencySpec} resolves to ${dependencyEntry.version}`,
@@ -363,26 +450,28 @@ function validateGeneratedFiles(installerPackageJson, installLock, internalNames
 	}
 
 	if (errors.length > 0) {
-		throw new Error(`Generated installer lock failed validation:\n${errors.map((error) => `  - ${error}`).join("\n")}`);
+		throw new Error(
+			`Generated installer lock failed validation:\n${errors.map((error) => `  - ${error}`).join("\n")}`,
+		);
 	}
 }
 
-function generateInstallLock() {
-	const rootLock = readJson(rootLockfilePath);
+function generateInstallLock(): { installerPackageJson: PackageJson; installLock: InstallLock } {
+	const rootLock = readJson<RootLock>(rootLockfilePath);
 	if (rootLock.lockfileVersion !== 3 || !rootLock.packages) {
 		throw new Error("package-lock.json must be lockfileVersion 3 and contain a packages map");
 	}
 
 	const lockPackages = rootLock.packages;
-	const codingAgentPackage = readJson(join(codingAgentDir, "package.json"));
+	const codingAgentPackage = readJson<PackageJson>(join(codingAgentDir, "package.json"));
 	const installerPackageJson = createInstallerPackageJson(codingAgentPackage);
 	const internalWorkspaces = getInternalWorkspaces(lockPackages);
-	const installLockPackages = {
+	const installLockPackages: Record<string, LockPackageEntry> = {
 		"": createRootLockEntry(installerPackageJson),
 	};
 	const addedPaths = new Set([""]);
-	const internalNames = new Set();
-	const queue = Object.keys(packageDependencies(installerPackageJson)).map((name) => ({
+	const internalNames = new Set<string>();
+	const queue: QueueItem[] = Object.keys(packageDependencies(installerPackageJson)).map((name) => ({
 		name,
 		sourceFrom: "",
 	}));
@@ -406,22 +495,32 @@ function generateInstallLock() {
 		addExternalPackage(lockPackages, installLockPackages, addedPaths, queue, item);
 	}
 
-	const installLock = {
+	const installLock: InstallLock = {
 		name: installerPackageJson.name,
 		version: installerPackageJson.version,
 		lockfileVersion: 3,
 		requires: true,
-		packages: sortedObject(installLockPackages),
+		packages: sortedObject(installLockPackages) as Record<string, LockPackageEntry>,
 	};
 
 	validateGeneratedFiles(installerPackageJson, installLock, internalNames);
 	return { installerPackageJson, installLock };
 }
 
-try {
+export function run(argv: readonly string[] = process.argv.slice(2)): void {
+	const args = new Set(argv);
+	const checkOnly = args.has("--check");
+
+	for (const arg of args) {
+		if (arg !== "--check") {
+			console.error(`Unknown argument: ${arg}`);
+			process.exit(1);
+		}
+	}
+
 	const { installerPackageJson, installLock } = generateInstallLock();
 	const packageJsonContent = `${JSON.stringify(installerPackageJson, null, "\t")}\n`;
-	const lockfileContent = `${JSON.stringify(installLock, null, "\t")}\n`;
+	const packageLockContent = `${JSON.stringify(installLock, null, "\t")}\n`;
 
 	if (checkOnly) {
 		if (!existsSync(outputPackageJsonPath) || !existsSync(outputLockfilePath)) {
@@ -431,24 +530,32 @@ try {
 		}
 		const currentPackageJson = readFileSync(outputPackageJsonPath, "utf8");
 		const currentLockfile = readFileSync(outputLockfilePath, "utf8");
-		if (currentPackageJson !== packageJsonContent || currentLockfile !== lockfileContent) {
+		if (currentPackageJson !== packageJsonContent || currentLockfile !== packageLockContent) {
 			console.error("packages/coding-agent/install-lock is out of date.");
 			console.error("Run: npm run install-lock:coding-agent");
 			process.exit(1);
 		}
 		console.log("packages/coding-agent/install-lock is up to date.");
-	} else {
-		mkdirSync(outputDir, { recursive: true });
-		writeFileSync(outputPackageJsonPath, packageJsonContent);
-		writeFileSync(outputLockfilePath, lockfileContent);
-		const packageCount = Object.keys(installLock.packages).length - 1;
-		const platformPackageCount = Object.values(installLock.packages).filter((entry) => entry.os || entry.cpu || entry.libc)
-			.length;
-		console.log(
-			`Wrote packages/coding-agent/install-lock/package.json and package-lock.json (${packageCount} packages, ${platformPackageCount} platform-specific).`,
-		);
+		return;
 	}
-} catch (error) {
-	console.error(error instanceof Error ? error.message : String(error));
-	process.exit(1);
+
+	mkdirSync(outputDir, { recursive: true });
+	writeFileSync(outputPackageJsonPath, packageJsonContent);
+	writeFileSync(outputLockfilePath, packageLockContent);
+	const packageCount = Object.keys(installLock.packages).length - 1;
+	const platformPackageCount = Object.values(installLock.packages).filter(
+		(entry) => entry.os || entry.cpu || entry.libc,
+	).length;
+	console.log(
+		`Wrote packages/coding-agent/install-lock/package.json and package-lock.json (${packageCount} packages, ${platformPackageCount} platform-specific).`,
+	);
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+	try {
+		run();
+	} catch (error) {
+		console.error(error instanceof Error ? error.message : String(error));
+		process.exit(1);
+	}
 }

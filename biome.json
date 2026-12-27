@@ -40,6 +40,8 @@
 			"scripts/biome-check.test.ts",
 			"scripts/check-pinned-deps.ts",
 			"scripts/check-pinned-deps.test.ts",
+			"scripts/generate-coding-agent-install-lock.ts",
+			"scripts/generate-coding-agent-install-lock.test.ts",
 			"scripts/smoke-test-codemode-binary.ts",
 			"scripts/workspace-build.test.ts",
 			"scripts/container-doc.test.ts",

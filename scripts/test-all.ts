@@ -9,7 +9,7 @@ import { join } from "node:path";
 const root = join(import.meta.dirname, "..");
 
 const suites = [
-	{ name: "scripts", cwd: root, args: ["--test", "scripts/*.test.mjs", "scripts/*.test.ts"] },
+	{ name: "scripts", cwd: root, args: ["--test", "scripts/*.test.ts"] },
 	{
 		name: "pi-tui",
 		cwd: join(root, "packages/tui"),

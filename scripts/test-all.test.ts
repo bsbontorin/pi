@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -20,8 +20,7 @@ test('${name}', () => {
   if (process.env.FAIL_SUITE === '${name}') throw new Error('${name} failure');
 });
 `;
-	writeFileSync(join(root, "scripts/fixture.test.mjs"), suite("scripts"));
-	writeFileSync(join(root, "scripts/fixture.test.ts"), "import { test } from 'node:test'; test('typescript', () => {});\n");
+	writeFileSync(join(root, "scripts/fixture.test.ts"), suite("scripts"));
 	writeFileSync(join(root, "packages/tui/test/fixture.test.ts"), suite("tui"));
 	writeFileSync(
 		join(root, "node_modules/vitest/dist/cli.js"),
@@ -106,4 +105,45 @@ test("fails when vitest exits unsuccessfully or by signal", (t) => {
 		assert.match(result.stdout, /scripts \(node:test\): passed/);
 		assert.match(result.stdout, /pi-tui \(node:test\): passed/);
 	}
+});
+
+test("test:scripts runs tracked TypeScript suites and reports TypeScript failures", (t) => {
+	const root = mkdtempSync(join(tmpdir(), "pi-test-scripts-"));
+	t.after(() => rmSync(root, { recursive: true, force: true }));
+	mkdirSync(join(root, "scripts"), { recursive: true });
+	copyFileSync(new URL("../package.json", import.meta.url), join(root, "package.json"));
+	writeFileSync(join(root, "scripts/passing.test.ts"), "import { test } from 'node:test'; test('passing', () => {});\n");
+	writeFileSync(
+		join(root, "scripts/failing.test.ts"),
+		"import { test } from 'node:test'; test('failing', () => { throw new Error('typescript failure'); });\n",
+	);
+
+	const env: NodeJS.ProcessEnv = { ...process.env };
+	delete env.NODE_TEST_CONTEXT;
+	const result = spawnSync("npm", ["run", "test:scripts"], { cwd: root, encoding: "utf8", env });
+	const output = `${result.stdout}${result.stderr}`;
+	assert.equal(result.status, 1, output);
+	assert.match(output, /typescript failure/);
+
+	const packageJson = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as {
+		scripts: Record<string, string>;
+	};
+	assert.equal(packageJson.scripts["test:scripts"], "node --test scripts/*.test.ts");
+
+	const repoRoot = join(import.meta.dirname, "..");
+	const trackedTs = spawnSync("git", ["ls-files", "scripts/*.test.ts"], {
+		cwd: repoRoot,
+		encoding: "utf8",
+	});
+	assert.equal(trackedTs.status, 0, trackedTs.stderr);
+	const trackedFiles = trackedTs.stdout.trim().split("\n").filter(Boolean);
+	assert.ok(trackedFiles.length > 0);
+	for (const file of trackedFiles) assert.match(file, /^scripts\/[^/]+\.test\.ts$/);
+
+	const trackedMjs = spawnSync("git", ["ls-files", "scripts/*.test.mjs"], {
+		cwd: repoRoot,
+		encoding: "utf8",
+	});
+	assert.equal(trackedMjs.status, 0, trackedMjs.stderr);
+	assert.equal(trackedMjs.stdout.trim(), "");
 });

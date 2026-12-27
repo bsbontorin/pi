@@ -59,7 +59,7 @@ async function readClipboard(method: string, env: NodeJS.ProcessEnv): Promise<Re
 	const { stdout } = await exec(
 		process.execPath,
 		[
-			join(fixtures, "clipboard-reader.cjs"),
+			join(fixtures, "clipboard-reader.cts"),
 			join(native, "prebuilds", `linux-${process.arch}`, "linux-platform-x11.node"),
 			method,
 		],
@@ -118,7 +118,7 @@ describe("native Linux clipboard", { skip: !dependenciesAvailable, timeout: 6000
 		it(`bounds private clipboard work and preserves cleanup: ${mode}`, async () => {
 			const { stdout } = await exec(
 				process.execPath,
-				[join(fixtures, "clipboard-worker-test.cjs"), join(directory, "worker-test.node"), mode],
+				[join(fixtures, "clipboard-worker-test.cts"), join(directory, "worker-test.node"), mode],
 				{ env: { ...process.env, UV_THREADPOOL_SIZE: "2" }, timeout: 10000 },
 			);
 			assert.equal(stdout.trim(), "passed");

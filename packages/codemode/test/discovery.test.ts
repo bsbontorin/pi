@@ -8,6 +8,7 @@ import {
 	namedNamespaces,
 	offeredToolsLine,
 } from "../src/discovery.ts";
+import { toCodemodeIdentifier } from "../src/names.ts";
 
 describe("discover", () => {
 	const content = {
@@ -76,6 +77,7 @@ describe("discover", () => {
 
 	it("shows a small namespace whole, under its header, in any spelling", () => {
 		const text = api("GitHub");
+		expect(toCodemodeIdentifier("😀tool")).toBe("_tool");
 		expect(text).toBe(api("mcp__github"));
 		expect(text).toContain("// mcp__github\n// Repositories are owner/name.");
 		expect(text).toContain("// Get the latest release of a repository. Drafts are left out.");

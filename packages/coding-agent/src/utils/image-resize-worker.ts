@@ -4,7 +4,7 @@ import {
 	type ImageResizeOptions,
 	type ResizeImageWorkerResponse,
 	resizeImageInProcess,
-} from "./image-resize-core.ts";
+} from "./image-resize.ts";
 
 interface ResizeImageWorkerRequest {
 	inputBytes: Uint8Array;

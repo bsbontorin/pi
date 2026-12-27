@@ -489,11 +489,6 @@ export function listCheck(
 	};
 }
 
-/** Prefix items and the items after them (`v` is an array). */
-export function itemsCheck(prefix: readonly Check[], rest: Check | undefined): Check {
-	return listCheck(GUARD_NONE, 0, Number.POSITIVE_INFINITY, prefix, rest);
-}
-
 /** `minItems` and `maxItems` (`v` is an array). */
 export function lengthCheck(min: number, max: number): Check {
 	return (v) => (v as unknown[]).length >= min && (v as unknown[]).length <= max;

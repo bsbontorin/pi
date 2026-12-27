@@ -43,7 +43,6 @@ import {
 	IS_OBJECT,
 	ifCheck,
 	indirect,
-	itemsCheck,
 	leafOf,
 	lengthCheck,
 	listCheck,
@@ -382,7 +381,8 @@ export class Compiler {
 			return listCheck(guard, minItems ?? 0, maxItems ?? Number.POSITIVE_INFINITY, prefixChecks, restCheck);
 		}
 		const parts: Check[] = [];
-		if (prefixChecks.length > 0 || restCheck !== undefined) parts.push(itemsCheck(prefixChecks, restCheck));
+		if (prefixChecks.length > 0 || restCheck !== undefined)
+			parts.push(listCheck(GUARD_NONE, 0, Number.POSITIVE_INFINITY, prefixChecks, restCheck));
 		if (minItems !== undefined || maxItems !== undefined) {
 			parts.push(lengthCheck(minItems ?? 0, maxItems ?? Number.POSITIVE_INFINITY));
 		}

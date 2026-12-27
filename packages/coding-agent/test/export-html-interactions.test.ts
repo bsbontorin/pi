@@ -3,11 +3,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Context, createContext, runInContext } from "node:vm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { exportFromFile } from "../src/core/export-html/index.ts";
+import { exportFromFile, exportSessionToHtml } from "../src/core/export-html/index.ts";
 import {
 	type CompactionEntry,
 	CURRENT_SESSION_VERSION,
 	type SessionHeader,
+	SessionManager,
 	type SessionMessageEntry,
 } from "../src/core/session-manager.ts";
 import { initTheme } from "../src/modes/interactive/theme/theme.ts";
@@ -244,6 +245,9 @@ class FakeDocument {
 		this.body = this.createElement("body");
 		this.documentElement = this.createElement("html");
 		this.documentElement.appendChild(this.body);
+		const content = this.createElement("main");
+		content.setAttribute("id", "content");
+		this.body.appendChild(content);
 		for (const id of [
 			"hamburger",
 			"sidebar",
@@ -260,7 +264,8 @@ class FakeDocument {
 		]) {
 			const element = this.createElement(id === "tree-search" ? "input" : "div");
 			element.setAttribute("id", id);
-			this.body.appendChild(element);
+			if (id === "header-container" || id === "messages") content.appendChild(element);
+			else this.body.appendChild(element);
 		}
 		const sessionElement = this.createElement("script");
 		sessionElement.setAttribute("id", "session-data");
@@ -400,6 +405,37 @@ function matches(element: FakeElement, selector: string): boolean {
 	return element.tagName === selector.toUpperCase();
 }
 
+const inspectTool = {
+	name: "inspect",
+	description: "Inspect a value",
+	parameters: {
+		type: "object",
+		properties: {
+			value: { type: "string", description: "Value to inspect" },
+		},
+		required: ["value"],
+	} as never,
+};
+
+function legacySessionEntryData(tempDir: string): string {
+	const timestamp = new Date(0).toISOString();
+	const header = {
+		type: "session",
+		version: CURRENT_SESSION_VERSION,
+		id: "legacy-interaction-test",
+		timestamp,
+		cwd: tempDir,
+	} satisfies SessionHeader;
+	const user: SessionMessageEntry = {
+		type: "message",
+		id: "legacy-user-1",
+		parentId: null,
+		timestamp,
+		message: { role: "user", content: "Legacy session", timestamp: 0 },
+	};
+	return Buffer.from(`${JSON.stringify(header)}\n${JSON.stringify(user)}\n`).toString("base64");
+}
+
 function sessionEntryData(tempDir: string): string {
 	const timestamp = new Date(0).toISOString();
 	const header = {
@@ -417,6 +453,7 @@ function sessionEntryData(tempDir: string): string {
 		message: {
 			role: "system",
 			content: Array.from({ length: 12 }, (_, index) => `System instruction ${index + 1}`).join("\n"),
+			toolsAdded: [inspectTool],
 			timestamp: 0,
 		},
 	};
@@ -540,6 +577,7 @@ async function loadStandaloneViewer(
 describe("standalone HTML export interactions", () => {
 	let tempDir: string;
 	let html: string;
+	let legacyHtml: string;
 
 	beforeAll(async () => {
 		initTheme("dark");
@@ -547,6 +585,13 @@ describe("standalone HTML export interactions", () => {
 		const sessionPath = join(tempDir, "session.jsonl");
 		writeFileSync(sessionPath, Buffer.from(sessionEntryData(tempDir), "base64"));
 		html = readFileSync(await exportFromFile(sessionPath, join(tempDir, "out.html")), "utf8");
+
+		const legacySessionPath = join(tempDir, "legacy-session.jsonl");
+		writeFileSync(legacySessionPath, Buffer.from(legacySessionEntryData(tempDir), "base64"));
+		const legacySession = SessionManager.open(legacySessionPath);
+		const legacyOutputPath = join(tempDir, "legacy-out.html");
+		await exportSessionToHtml(legacySession, { systemPrompt: "", tools: [inspectTool] } as never, legacyOutputPath);
+		legacyHtml = readFileSync(legacyOutputPath, "utf8");
 	});
 
 	afterAll(() => {
@@ -593,6 +638,94 @@ describe("standalone HTML export interactions", () => {
 		expect(rerenderedOutput).not.toBeNull();
 		rerenderedNested?.click();
 		expect(rerenderedOutput?.classList.contains("expanded")).toBe(true);
+	});
+
+	it("expands legacy header tools through the stable content ancestor", async () => {
+		const { document } = await loadStandaloneViewer(legacyHtml, "");
+		const header = document.getElementById("header-container");
+		const toolItem = header?.querySelector(".tool-item");
+		const toolName = toolItem?.querySelector(".tool-item-name");
+		expect(toolItem).not.toBeNull();
+		expect(header?.contains(toolItem!)).toBe(true);
+		expect(document.getElementById("messages")?.querySelector(".tool-item")).toBeNull();
+		expect(toolItem?.classList.contains("params-expanded")).toBe(false);
+
+		toolName?.click();
+		expect(toolItem?.classList.contains("params-expanded")).toBe(true);
+		toolName?.click();
+		expect(toolItem?.classList.contains("params-expanded")).toBe(false);
+
+		document.selectionText = "selected legacy tool";
+		toolName?.click();
+		expect(toolItem?.classList.contains("params-expanded")).toBe(false);
+	});
+
+	it("expands parameterized tools through delegated clicks without duplicate toggles", async () => {
+		const { document } = await loadStandaloneViewer(html, "");
+		const toolItem = document.querySelector(".tool-item");
+		expect(toolItem).not.toBeNull();
+		expect(toolItem?.getAttribute("onclick")).toBeNull();
+		expect(toolItem?.getAttribute("data-action")).toBe("toggle-tool-item");
+		expect(toolItem?.classList.contains("params-expanded")).toBe(false);
+
+		const header = toolItem?.querySelector(".tool-item-name");
+		const nested = toolItem?.querySelector(".tool-param-desc");
+		expect(header).not.toBeNull();
+		expect(nested).not.toBeNull();
+
+		let toolItemClicks = 0;
+		let messageClicks = 0;
+		toolItem?.addEventListener("click", () => {
+			toolItemClicks++;
+		});
+		document.getElementById("messages")?.addEventListener("click", () => {
+			messageClicks++;
+		});
+
+		header?.click();
+		expect(toolItem?.classList.contains("params-expanded")).toBe(true);
+		expect(toolItemClicks).toBe(1);
+		expect(messageClicks).toBe(1);
+
+		// Clicking a nested parameter bubbles to the same delegated handler exactly once.
+		nested?.click();
+		expect(toolItem?.classList.contains("params-expanded")).toBe(false);
+		expect(toolItemClicks).toBe(2);
+		expect(messageClicks).toBe(2);
+
+		// Text selection prevents the toggle but does not suppress normal bubbling.
+		document.selectionText = "selected parameter";
+		header?.click();
+		expect(toolItem?.classList.contains("params-expanded")).toBe(false);
+		expect(toolItemClicks).toBe(3);
+		expect(messageClicks).toBe(3);
+
+		// The delegated listener is attached to #messages, so rerendering the message pane does not duplicate it.
+		document.selectionText = "";
+		document.querySelector(".tree-node")?.click();
+		const rerenderedToolItem = document.querySelector(".tool-item");
+		const rerenderedHeader = rerenderedToolItem?.querySelector(".tool-item-name");
+		expect(rerenderedToolItem).not.toBeNull();
+		expect(rerenderedToolItem?.classList.contains("params-expanded")).toBe(false);
+		rerenderedHeader?.click();
+		expect(rerenderedToolItem?.classList.contains("params-expanded")).toBe(true);
+	});
+
+	it("preserves stopPropagation for nested tool content", async () => {
+		const { document } = await loadStandaloneViewer(html, "");
+		const toolItem = document.querySelector(".tool-item");
+		const nested = toolItem?.querySelector(".tool-param-desc");
+		expect(toolItem).not.toBeNull();
+		expect(nested).not.toBeNull();
+
+		nested?.addEventListener("click", (event) => {
+			event.stopPropagation();
+		});
+		nested?.click();
+		expect(toolItem?.classList.contains("params-expanded")).toBe(false);
+
+		toolItem?.click();
+		expect(toolItem?.classList.contains("params-expanded")).toBe(true);
 	});
 
 	it("expands compaction through delegated clicks while preserving selection, propagation, and rerender", async () => {

@@ -1607,7 +1607,7 @@
                   }
                   paramsHtml += `</div>`;
                 }
-                return `<div class="tool-item" onclick="if(window.getSelection().toString())return;this.classList.toggle('params-expanded')"><span class="tool-item-name">${escapeHtml(t.name)}</span> - <span class="tool-item-desc">${escapeHtml(t.description)}</span> <span class="tool-params-hint"></span><div class="tool-params-content">${paramsHtml}</div></div>`;
+                return `<div class="tool-item" data-action="toggle-tool-item"><span class="tool-item-name">${escapeHtml(t.name)}</span> - <span class="tool-item-desc">${escapeHtml(t.description)}</span> <span class="tool-params-hint"></span><div class="tool-params-content">${paramsHtml}</div></div>`;
               }).join('')}
             </div>
           </div>`;
@@ -2004,6 +2004,17 @@
         });
       };
 
+      const attachToolItemHandlers = () => {
+        const contentEl = document.getElementById('content');
+        contentEl.addEventListener('click', (event) => {
+          const target = event.target;
+          const toolItem = target?.closest?.('[data-action="toggle-tool-item"]');
+          if (!toolItem || !contentEl.contains(toolItem)) return;
+          if (window.getSelection().toString()) return;
+          toolItem.classList.toggle('params-expanded');
+        });
+      };
+
       const attachSkillInvocationHandlers = () => {
         const messagesEl = document.getElementById('messages');
         messagesEl.addEventListener('click', (event) => {
@@ -2087,6 +2098,7 @@
       });
 
       attachToolOutputHandlers();
+      attachToolItemHandlers();
       attachSkillInvocationHandlers();
       attachCompactionHandlers();
       attachSystemPromptHandlers();

@@ -1,0 +1,518 @@
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { type Context, createContext, runInContext } from "node:vm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { exportFromFile } from "../src/core/export-html/index.ts";
+import { CURRENT_SESSION_VERSION, type SessionHeader, type SessionMessageEntry } from "../src/core/session-manager.ts";
+import { initTheme } from "../src/modes/interactive/theme/theme.ts";
+
+interface DownloadRecord {
+	blob: Blob;
+	filename: string;
+}
+
+class FakeClassList {
+	private readonly values = new Set<string>();
+
+	constructor(initial = "") {
+		for (const value of initial.split(/\s+/).filter(Boolean)) this.values.add(value);
+	}
+
+	add(...values: string[]): void {
+		for (const value of values) this.values.add(value);
+	}
+
+	remove(...values: string[]): void {
+		for (const value of values) this.values.delete(value);
+	}
+
+	toggle(value: string, force?: boolean): boolean {
+		const present = force ?? !this.values.has(value);
+		if (present) this.values.add(value);
+		else this.values.delete(value);
+		return present;
+	}
+
+	contains(value: string): boolean {
+		return this.values.has(value);
+	}
+
+	toString(): string {
+		return [...this.values].join(" ");
+	}
+}
+
+type EventListener = (event: { target: FakeElement; currentTarget: FakeElement; stopPropagation(): void }) => void;
+
+type InlineHandler = (
+	this: FakeElement,
+	event: { target: FakeElement; currentTarget: FakeElement; stopPropagation(): void },
+) => void;
+
+class FakeElement {
+	readonly children: FakeElement[] = [];
+	readonly listeners = new Map<string, EventListener[]>();
+	readonly attributes = new Map<string, string>();
+	readonly classList: FakeClassList;
+	readonly style: Record<string, string> = {};
+	parentElement: FakeElement | null = null;
+	textContent = "";
+	id = "";
+	private _className = "";
+	tagName: string;
+	dataset: Record<string, string> = {};
+	onclick?: InlineHandler;
+	href = "";
+	download = "";
+	scrollTop = 0;
+	scrollHeight = 0;
+	scrolled = false;
+	value = "";
+	private inlineHandler?: InlineHandler;
+	private html = "";
+
+	private readonly document: FakeDocument;
+
+	constructor(document: FakeDocument, tagName: string) {
+		this.document = document;
+		this.tagName = tagName.toUpperCase();
+		this.classList = new FakeClassList();
+	}
+
+	get className(): string {
+		return this._className;
+	}
+
+	set className(value: string) {
+		this._className = value;
+		this.classList.remove(...this.classList.toString().split(/\s+/).filter(Boolean));
+		this.classList.add(...value.split(/\s+/).filter(Boolean));
+	}
+
+	get firstElementChild(): FakeElement | null {
+		return this.children[0] ?? null;
+	}
+
+	setAttribute(name: string, value: string): void {
+		this.attributes.set(name, value);
+		if (name === "id") this.id = value;
+		if (name === "class") this.className = value;
+		if (name === "onclick") this.inlineHandler = this.document.compileInlineHandler(value);
+		if (name.startsWith("data-"))
+			this.dataset[name.slice(5).replace(/-([a-z])/g, (_, letter: string) => letter.toUpperCase())] = value;
+		if (name === "href") this.href = value;
+		if (name === "download") this.download = value;
+	}
+
+	getAttribute(name: string): string | null {
+		return this.attributes.get(name) ?? null;
+	}
+
+	appendChild<T extends FakeElement>(child: T): T {
+		if (child.tagName === "#FRAGMENT") {
+			for (const fragmentChild of [...child.children]) this.appendChild(fragmentChild);
+			child.children.length = 0;
+			return child;
+		}
+		child.parentElement = this;
+		this.children.push(child);
+		return child;
+	}
+
+	removeChild<T extends FakeElement>(child: T): T {
+		const index = this.children.indexOf(child);
+		if (index >= 0) this.children.splice(index, 1);
+		child.parentElement = null;
+		return child;
+	}
+
+	set innerHTML(value: string) {
+		this.html = value;
+		this.children.length = 0;
+		if (value) this.document.parseInto(this, value);
+	}
+
+	get innerHTML(): string {
+		return this.html;
+	}
+
+	addEventListener(type: string, listener: EventListener): void {
+		const listeners = this.listeners.get(type) ?? [];
+		listeners.push(listener);
+		this.listeners.set(type, listeners);
+	}
+
+	dispatchEvent(type: string): void {
+		const event = {
+			target: this,
+			currentTarget: this,
+			stopPropagation() {},
+		};
+		this.inlineHandler?.call(this, event);
+		for (const listener of this.listeners.get(type) ?? []) listener(event);
+	}
+
+	click(): void {
+		if (this.tagName === "A") this.document.downloads.push({ blob: this.document.lastBlob, filename: this.download });
+		this.dispatchEvent("click");
+	}
+
+	select(): void {}
+
+	scrollIntoView(): void {
+		this.scrolled = true;
+		this.document.scrolledIds.push(this.id);
+	}
+
+	cloneNode(deep = false): FakeElement {
+		const clone = new FakeElement(this.document, this.tagName);
+		clone.html = this.html;
+		clone.id = this.id;
+		clone.className = this.className;
+		clone.classList.add(...this.classList.toString().split(/\s+/).filter(Boolean));
+		clone.dataset = { ...this.dataset };
+		clone.href = this.href;
+		clone.download = this.download;
+		for (const [name, value] of this.attributes) clone.setAttribute(name, value);
+		if (this.inlineHandler) clone.inlineHandler = this.inlineHandler;
+		if (deep) for (const child of this.children) clone.appendChild(child.cloneNode(true));
+		return clone;
+	}
+
+	querySelector(selector: string): FakeElement | null {
+		return this.querySelectorAll(selector)[0] ?? null;
+	}
+
+	querySelectorAll(selector: string): FakeElement[] {
+		const results: FakeElement[] = [];
+		const visit = (node: FakeElement) => {
+			for (const child of node.children) {
+				if (matches(child, selector)) results.push(child);
+				visit(child);
+			}
+		};
+		visit(this);
+		return results;
+	}
+}
+
+class FakeDocument {
+	readonly body: FakeElement;
+	readonly documentElement: FakeElement;
+	readonly downloads: DownloadRecord[] = [];
+	readonly scrolledIds: string[] = [];
+	lastBlob = new Blob([]);
+	private context?: Context;
+	private readonly listeners = new Map<string, EventListener[]>();
+	activeElement: FakeElement | null = null;
+
+	constructor(sessionData: string) {
+		this.body = this.createElement("body");
+		this.documentElement = this.createElement("html");
+		this.documentElement.appendChild(this.body);
+		for (const id of [
+			"hamburger",
+			"sidebar",
+			"sidebar-overlay",
+			"sidebar-close",
+			"sidebar-resizer",
+			"tree-search",
+			"tree-container",
+			"tree-status",
+			"header-container",
+			"messages",
+			"image-modal",
+			"modal-image",
+		]) {
+			const element = this.createElement(id === "tree-search" ? "input" : "div");
+			element.setAttribute("id", id);
+			this.body.appendChild(element);
+		}
+		const sessionElement = this.createElement("script");
+		sessionElement.setAttribute("id", "session-data");
+		sessionElement.textContent = sessionData;
+		this.body.appendChild(sessionElement);
+	}
+
+	setContext(context: Context): void {
+		this.context = context;
+	}
+
+	createElement(tagName: string): FakeElement {
+		if (tagName === "template") return new FakeTemplateElement(this);
+		return new FakeElement(this, tagName);
+	}
+
+	createDocumentFragment(): FakeElement {
+		return new FakeElement(this, "#fragment");
+	}
+
+	getElementById(id: string): FakeElement | null {
+		return this.find((element) => element.id === id);
+	}
+
+	querySelector(selector: string): FakeElement | null {
+		if (matches(this.body, selector)) return this.body;
+		return this.body.querySelector(selector);
+	}
+
+	querySelectorAll(selector: string): FakeElement[] {
+		const results = matches(this.body, selector) ? [this.body] : [];
+		return results.concat(this.body.querySelectorAll(selector));
+	}
+
+	addEventListener(type: string, listener: EventListener): void {
+		const listeners = this.listeners.get(type) ?? [];
+		listeners.push(listener);
+		this.listeners.set(type, listeners);
+	}
+
+	dispatchEvent(type: string): void {
+		const event = { target: this.body, currentTarget: this.body, stopPropagation() {} };
+		for (const listener of this.listeners.get(type) ?? []) listener(event);
+	}
+
+	compileInlineHandler(source: string): InlineHandler {
+		if (!this.context) throw new Error("DOM context is not initialized");
+		const handler = runInContext(`(function(event) { ${source} })`, this.context) as InlineHandler;
+		return handler;
+	}
+
+	parseInto(parent: FakeElement, html: string): void {
+		const stack: FakeElement[] = [parent];
+		const tagPattern = /<\/?([a-zA-Z][\w-]*)(\s[^>]*)?>/g;
+		let match: RegExpExecArray | null;
+		while (true) {
+			match = tagPattern.exec(html);
+			if (!match) break;
+			const token = match[0];
+			const tagName = match[1];
+			if (token.startsWith("</")) {
+				for (let i = stack.length - 1; i > 0; i--) {
+					if (stack[i].tagName === tagName.toUpperCase()) {
+						stack.length = i;
+						break;
+					}
+				}
+				continue;
+			}
+			const element = this.createElement(tagName);
+			const attributes = match[2] ?? "";
+			const attributePattern = /([\w:-]+)(?:\s*=\s*"([^"]*)")?/g;
+			let attribute: RegExpExecArray | null;
+			while (true) {
+				attribute = attributePattern.exec(attributes);
+				if (!attribute) break;
+				element.setAttribute(attribute[1], attribute[2] ?? "");
+			}
+			stack[stack.length - 1].appendChild(element);
+			if (!/^(area|base|br|col|embed|hr|img|input|link|meta|param|source|track|wbr)$/i.test(tagName))
+				stack.push(element);
+		}
+	}
+
+	private find(predicate: (element: FakeElement) => boolean): FakeElement | null {
+		const visit = (element: FakeElement): FakeElement | null => {
+			if (predicate(element)) return element;
+			for (const child of element.children) {
+				const result = visit(child);
+				if (result) return result;
+			}
+			return null;
+		};
+		return visit(this.documentElement);
+	}
+}
+
+class FakeTemplateElement extends FakeElement {
+	readonly content: FakeElement;
+
+	private readonly ownerDocument: FakeDocument;
+
+	constructor(ownerDocument: FakeDocument) {
+		super(ownerDocument, "template");
+		this.ownerDocument = ownerDocument;
+		this.content = ownerDocument.createDocumentFragment();
+	}
+
+	override set innerHTML(value: string) {
+		this.content.children.length = 0;
+		this.ownerDocument.parseInto(this.content, value);
+	}
+
+	override get innerHTML(): string {
+		return "";
+	}
+}
+
+function matches(element: FakeElement, selector: string): boolean {
+	if (selector.startsWith("#")) return element.id === selector.slice(1);
+	const dataMatch = selector.match(/^\[data-([\w-]+)(?:="([^"]*)")?\]$/);
+	if (dataMatch) {
+		const key = dataMatch[1].replace(/-([a-z])/g, (_, letter: string) => letter.toUpperCase());
+		return (
+			element.dataset[key] !== undefined && (dataMatch[2] === undefined || element.dataset[key] === dataMatch[2])
+		);
+	}
+	const classMatch = selector.match(/^([\w-]+)?((?:\.[\w-]+)+)$/);
+	if (classMatch) {
+		if (classMatch[1] && element.tagName !== classMatch[1].toUpperCase()) return false;
+		return classMatch[2]
+			.slice(1)
+			.split(".")
+			.every((name) => element.classList.contains(name));
+	}
+	if (selector.startsWith(".")) return element.classList.contains(selector.slice(1));
+	return element.tagName === selector.toUpperCase();
+}
+
+function sessionEntryData(tempDir: string): string {
+	const timestamp = new Date(0).toISOString();
+	const header = {
+		type: "session",
+		version: CURRENT_SESSION_VERSION,
+		id: "interaction-test",
+		timestamp,
+		cwd: tempDir,
+	} satisfies SessionHeader;
+	const user: SessionMessageEntry = {
+		type: "message",
+		id: "user-1",
+		parentId: null,
+		timestamp,
+		message: { role: "user", content: "Run the command", timestamp: 0 },
+	};
+	const assistant: SessionMessageEntry = {
+		type: "message",
+		id: "assistant-1",
+		parentId: user.id,
+		timestamp,
+		message: {
+			role: "assistant",
+			content: [{ type: "toolCall", id: "call-1", name: "bash", arguments: { command: "printf test" } }],
+			api: "anthropic-messages",
+			provider: "test",
+			model: "offline-model",
+			usage: {
+				input: 0,
+				output: 0,
+				cacheRead: 0,
+				cacheWrite: 0,
+				totalTokens: 0,
+				cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+			},
+			stopReason: "toolUse",
+			timestamp: 0,
+		},
+	};
+	const toolResult: SessionMessageEntry = {
+		type: "message",
+		id: "tool-1",
+		parentId: assistant.id,
+		timestamp,
+		message: {
+			role: "toolResult",
+			toolCallId: "call-1",
+			toolName: "bash",
+			content: [{ type: "text", text: Array.from({ length: 12 }, (_, index) => `line ${index + 1}`).join("\n") }],
+			isError: false,
+			timestamp: 0,
+		},
+	};
+	return Buffer.from(
+		`${[header, user, assistant, toolResult].map((entry) => JSON.stringify(entry)).join("\n")}\n`,
+	).toString("base64");
+}
+
+async function loadStandaloneViewer(
+	html: string,
+	search: string,
+): Promise<{ document: FakeDocument; context: Context }> {
+	const sessionData = html.match(/<script id="session-data" type="application\/json">([^<]+)<\/script>/)?.[1];
+	if (!sessionData) throw new Error("Missing exported session data");
+	const document = new FakeDocument(sessionData);
+	const downloads: DownloadRecord[] = document.downloads;
+	const BrowserUrl = class extends URL {
+		static createObjectURL(blob: Blob): string {
+			document.lastBlob = blob;
+			return "blob:pi-export-test";
+		}
+
+		static revokeObjectURL(): void {}
+	};
+	const contextObject: Record<string, unknown> = {
+		atob,
+		Blob,
+		TextDecoder,
+		URL: BrowserUrl,
+		URLSearchParams,
+		console,
+		document,
+		navigator: { clipboard: undefined },
+		setTimeout,
+		clearTimeout,
+		setInterval,
+		clearInterval,
+		location: { href: `file:///tmp/export.html${search}`, search },
+		getSelection: () => ({ toString: () => "" }),
+		matchMedia: () => ({ matches: false, addListener() {}, removeListener() {} }),
+		addEventListener() {},
+		removeEventListener() {},
+		localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+	};
+	const context = createContext(contextObject);
+	contextObject.window = contextObject;
+	document.setContext(context);
+	const scripts = [...html.matchAll(/<script(?:[^>]*)>([\s\S]*?)<\/script>/g)]
+		.filter((match) => !match[0].includes('id="session-data"'))
+		.map((match) => match[1]);
+	for (const script of scripts) runInContext(script, context);
+	await new Promise((resolve) => setTimeout(resolve, 10));
+	expect(downloads).toHaveLength(0);
+	return { document, context };
+}
+
+describe("standalone HTML export interactions", () => {
+	let tempDir: string;
+	let html: string;
+
+	beforeAll(async () => {
+		initTheme("dark");
+		tempDir = mkdtempSync(join(tmpdir(), "pi-export-interactions-"));
+		const sessionPath = join(tempDir, "session.jsonl");
+		writeFileSync(sessionPath, Buffer.from(sessionEntryData(tempDir), "base64"));
+		html = readFileSync(await exportFromFile(sessionPath, join(tempDir, "out.html")), "utf8");
+	});
+
+	afterAll(() => {
+		rmSync(tempDir, { recursive: true, force: true });
+	});
+
+	it("deep-links to the requested session entry and scrolls it into view", async () => {
+		const { document } = await loadStandaloneViewer(html, "?leafId=tool-1&targetId=user-1");
+		expect(document.scrolledIds).toContain("entry-user-1");
+		expect(document.getElementById("tree-status")?.textContent).toContain("entries");
+	});
+
+	it("expands a rendered tool output when it is clicked", async () => {
+		const { document } = await loadStandaloneViewer(html, "");
+		const output = document.querySelector(".tool-output.expandable");
+		expect(output).not.toBeNull();
+		expect(output?.classList.contains("expanded")).toBe(false);
+		output?.click();
+		expect(output?.classList.contains("expanded")).toBe(true);
+		output?.click();
+		expect(output?.classList.contains("expanded")).toBe(false);
+	});
+
+	it("downloads the current session as JSONL with its session id", async () => {
+		const { document } = await loadStandaloneViewer(html, "");
+		const downloadButton = document.querySelector(".download-json-btn");
+		expect(downloadButton).not.toBeNull();
+		downloadButton?.click();
+		expect(document.downloads).toHaveLength(1);
+		expect(document.downloads[0].filename).toBe("interaction-test.jsonl");
+		expect(await document.downloads[0].blob.text()).toContain('"id":"interaction-test"');
+	});
+});

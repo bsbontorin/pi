@@ -1541,7 +1541,7 @@
                 <button type="button" class="header-toggle-btn" data-action="toggle-thinking" aria-pressed="${thinkingExpanded}" title="Toggle thinking (T)">Toggle thinking</button>
                 <button type="button" class="header-toggle-btn" data-action="toggle-tools" aria-pressed="${toolOutputsExpanded}" title="Toggle tools (O)">Toggle tools</button>
                 <button type="button" class="header-toggle-btn" data-action="toggle-hidden-messages" aria-pressed="${showHiddenMessages}" title="Show custom messages marked as hidden in the terminal (H).">${showHiddenMessages ? 'Hide hidden messages' : 'Show hidden messages'}</button>
-                <button type="button" class="download-json-btn" onclick="downloadSessionJson()" title="Download session as JSONL">↓ JSONL</button>
+                <button type="button" class="download-json-btn" title="Download session as JSONL">↓ JSONL</button>
               </div>
             </div>
             <div class="header-info">
@@ -2002,6 +2002,9 @@
         });
         document.querySelector('[data-action="toggle-hidden-messages"]')?.addEventListener('click', () => {
           setHiddenMessagesVisible(!showHiddenMessages);
+        });
+        document.querySelector('.download-json-btn')?.addEventListener('click', () => {
+          window.downloadSessionJson();
         });
       };
 

@@ -510,6 +510,8 @@ describe("standalone HTML export interactions", () => {
 		const { document } = await loadStandaloneViewer(html, "");
 		const downloadButton = document.querySelector(".download-json-btn");
 		expect(downloadButton).not.toBeNull();
+		expect(downloadButton?.getAttribute("onclick")).toBeNull();
+		// Exercise the browser event path: the listener attached during initialization must trigger the download.
 		downloadButton?.click();
 		expect(document.downloads).toHaveLength(1);
 		expect(document.downloads[0].filename).toBe("interaction-test.jsonl");

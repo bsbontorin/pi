@@ -56,6 +56,7 @@
 			"scripts/check-test-permissions.ts",
 			"scripts/check-test-permissions.test.ts",
 			"scripts/pi-test.test.ts",
+			"scripts/test-wrapper-isolation.test.ts",
 			"scripts/model-catalog-protocol.ts",
 			"scripts/model-catalog-protocol.test.ts",
 			"scripts/overlay-example.test.ts",

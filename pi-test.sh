@@ -34,6 +34,8 @@ if [[ "$NO_ENV" == "true" ]]; then
   unset GH_TOKEN
   unset GITHUB_TOKEN
   unset HF_TOKEN
+  unset HF_TOKEN_PATH
+  unset LLAMA_API_KEY
   unset GOOGLE_APPLICATION_CREDENTIALS
   unset GOOGLE_CLOUD_PROJECT
   unset GCLOUD_PROJECT
@@ -69,6 +71,10 @@ if [[ "$NO_ENV" == "true" ]]; then
   unset NVIDIA_API_KEY
   unset QWEN_TOKEN_PLAN_API_KEY
   unset QWEN_TOKEN_PLAN_CN_API_KEY
+  unset QWEN_TOKEN_PLAN_TEAM_API_KEY
+  unset QWEN_TOKEN_PLAN_TEAM_CN_API_KEY
+  unset QWEN_TOKEN_PLAN_INDIVIDUAL_API_KEY
+  unset QWEN_TOKEN_PLAN_INDIVIDUAL_CN_API_KEY
   unset RADIUS_API_KEY
   unset TOGETHER_API_KEY
   unset TYPESAFE_API_KEY
@@ -82,4 +88,4 @@ fi
 
 # --import takes a module specifier, so pass the resolver as a file URL (raw paths break on #, ?, %).
 RESOLVER_URL="$(node -p 'require("node:url").pathToFileURL(process.argv[1]).href' "$SCRIPT_DIR/packages/coding-agent/src/experimental/source-resolver.ts")"
-node --import "$RESOLVER_URL" "$SCRIPT_DIR/packages/coding-agent/src/cli.ts" ${ARGS[@]+"${ARGS[@]}"}
+exec node --import "$RESOLVER_URL" "$SCRIPT_DIR/packages/coding-agent/src/cli.ts" ${ARGS[@]+"${ARGS[@]}"}

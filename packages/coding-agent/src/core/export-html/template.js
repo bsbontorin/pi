@@ -970,7 +970,7 @@
               previewHighlighted = escapeHtml(previewCode);
             }
 
-            return `<div class="tool-output expandable" onclick="if(window.getSelection().toString())return;this.classList.toggle('expanded')">
+            return `<div class="tool-output expandable" data-action="toggle-tool-output">
               <div class="output-preview"><pre><code class="hljs">${previewHighlighted}</code></pre>
               <div class="expand-hint">... (${remaining} more lines)</div></div>
               <div class="output-full"><pre><code class="hljs">${highlighted}</code></pre></div></div>`;
@@ -981,7 +981,7 @@
 
         // Plain text output
         if (remaining > 0) {
-          let out = '<div class="tool-output expandable" onclick="if(window.getSelection().toString())return;this.classList.toggle(\'expanded\')">';
+          let out = '<div class="tool-output expandable" data-action="toggle-tool-output">';
           out += '<div class="output-preview">';
           for (const line of displayLines) {
             out += `<div>${escapeHtml(replaceTabs(line))}</div>`;
@@ -1147,7 +1147,7 @@
 
               if (rendered.resultHtmlCollapsed && rendered.resultHtmlExpanded && rendered.resultHtmlCollapsed !== rendered.resultHtmlExpanded) {
                 // Both collapsed and expanded differ - render expandable section
-                html += `<div class="tool-output expandable ansi-rendered" onclick="if(window.getSelection().toString()||event.target.closest('a'))return;this.classList.toggle('expanded')">
+                html += `<div class="tool-output expandable ansi-rendered" data-action="toggle-tool-output">
                   <div class="output-preview">${rendered.resultHtmlCollapsed}</div>
                   <div class="output-full">${rendered.resultHtmlExpanded}</div>
                 </div>`;
@@ -1993,6 +1993,17 @@
         });
       }
 
+      const attachToolOutputHandlers = () => {
+        const messagesEl = document.getElementById('messages');
+        messagesEl.addEventListener('click', (event) => {
+          const target = event.target;
+          const output = target?.closest?.('[data-action="toggle-tool-output"]');
+          if (!output || !messagesEl.contains(output)) return;
+          if (window.getSelection().toString() || target.closest?.('a')) return;
+          output.classList.toggle('expanded');
+        });
+      };
+
       const attachHeaderHandlers = () => {
         document.querySelector('[data-action="toggle-thinking"]')?.addEventListener('click', () => {
           setThinkingExpanded(!thinkingExpanded);
@@ -2041,6 +2052,8 @@
           setHiddenMessagesVisible(!showHiddenMessages);
         }
       });
+
+      attachToolOutputHandlers();
 
       // Initial render
       // If URL has targetId, scroll to that specific message; otherwise stay at top

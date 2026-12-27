@@ -144,13 +144,22 @@ class FakeElement {
 	}
 
 	dispatchEvent(type: string): void {
-		const event = {
+		let propagationStopped = false;
+		const event: { target: FakeElement; currentTarget: FakeElement; stopPropagation(): void } = {
 			target: this,
 			currentTarget: this,
-			stopPropagation() {},
+			stopPropagation() {
+				propagationStopped = true;
+			},
 		};
-		this.inlineHandler?.call(this, event);
-		for (const listener of this.listeners.get(type) ?? []) listener(event);
+		let current: FakeElement | null = this;
+		while (current) {
+			event.currentTarget = current;
+			current.inlineHandler?.call(current, event);
+			for (const listener of current.listeners.get(type) ?? []) listener(event);
+			if (propagationStopped) break;
+			current = current.parentElement;
+		}
 	}
 
 	click(): void {
@@ -195,6 +204,24 @@ class FakeElement {
 		visit(this);
 		return results;
 	}
+
+	closest(selector: string): FakeElement | null {
+		let current: FakeElement | null = this;
+		while (current) {
+			if (matches(current, selector)) return current;
+			current = current.parentElement;
+		}
+		return null;
+	}
+
+	contains(element: FakeElement): boolean {
+		let current: FakeElement | null = element;
+		while (current) {
+			if (current === this) return true;
+			current = current.parentElement;
+		}
+		return false;
+	}
 }
 
 class FakeDocument {
@@ -206,6 +233,7 @@ class FakeDocument {
 	private context?: Context;
 	private readonly listeners = new Map<string, EventListener[]>();
 	activeElement: FakeElement | null = null;
+	selectionText = "";
 
 	constructor(sessionData: string) {
 		this.body = this.createElement("body");
@@ -455,7 +483,7 @@ async function loadStandaloneViewer(
 		setInterval,
 		clearInterval,
 		location: { href: `file:///tmp/export.html${search}`, search },
-		getSelection: () => ({ toString: () => "" }),
+		getSelection: () => ({ toString: () => document.selectionText }),
 		matchMedia: () => ({ matches: false, addListener() {}, removeListener() {} }),
 		addEventListener() {},
 		removeEventListener() {},
@@ -495,15 +523,40 @@ describe("standalone HTML export interactions", () => {
 		expect(document.getElementById("tree-status")?.textContent).toContain("entries");
 	});
 
-	it("expands a rendered tool output when it is clicked", async () => {
+	it("expands tool output through delegated clicks while preserving selection and propagation", async () => {
 		const { document } = await loadStandaloneViewer(html, "");
 		const output = document.querySelector(".tool-output.expandable");
 		expect(output).not.toBeNull();
+		expect(output?.getAttribute("onclick")).toBeNull();
+		expect(output?.getAttribute("data-action")).toBe("toggle-tool-output");
 		expect(output?.classList.contains("expanded")).toBe(false);
-		output?.click();
+
+		const nested = output?.querySelector(".output-preview");
+		expect(nested).not.toBeNull();
+		let parentClicks = 0;
+		output?.addEventListener("click", () => {
+			parentClicks++;
+		});
+		nested?.click();
 		expect(output?.classList.contains("expanded")).toBe(true);
-		output?.click();
+		expect(parentClicks).toBe(1);
+
+		output?.classList.remove("expanded");
+		document.selectionText = "selected tool output";
+		nested?.click();
 		expect(output?.classList.contains("expanded")).toBe(false);
+
+		document.selectionText = "";
+		nested?.click();
+		expect(output?.classList.contains("expanded")).toBe(true);
+
+		// Re-render the message pane through tree navigation; delegated handling must survive.
+		document.querySelector(".tree-node")?.click();
+		const rerenderedOutput = document.querySelector(".tool-output.expandable");
+		const rerenderedNested = rerenderedOutput?.querySelector(".output-preview");
+		expect(rerenderedOutput).not.toBeNull();
+		rerenderedNested?.click();
+		expect(rerenderedOutput?.classList.contains("expanded")).toBe(true);
 	});
 
 	it("downloads the current session as JSONL with its session id", async () => {

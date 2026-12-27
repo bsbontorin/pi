@@ -2,8 +2,9 @@
 import { chmodSync, cpSync, globSync, mkdirSync, rmSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
 
-const [command, ...paths] = process.argv.slice(2);
-const usage = "Usage: package-files.mjs clean <paths...> | copy <sources...> <directory> | executable <files...>";
+const paths: string[] = process.argv.slice(2);
+const command: string | undefined = paths.shift();
+const usage = "Usage: package-files.ts clean <paths...> | copy <sources...> <directory> | executable <files...>";
 
 if (paths.length === 0) throw new Error(usage);
 

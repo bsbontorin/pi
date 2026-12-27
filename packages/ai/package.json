@@ -69,12 +69,12 @@
 		"README.md"
 	],
 	"scripts": {
-		"clean": "node ../../scripts/package-files.mjs clean dist",
+		"clean": "node ../../scripts/package-files.ts clean dist",
 		"generate-models": "node catalog/generate.ts --strict",
 		"hydrate-model-data": "node catalog/generate.ts --strict --data-only",
 		"check:model-data": "node scripts/check-model-data.ts",
 		"build": "npm run generate-models && npm run build:offline",
-		"build:offline": "npm run check:model-data && tsc -p tsconfig.build.json && node ../../scripts/package-files.mjs clean dist/providers/data && node ../../scripts/package-files.mjs copy src/providers/data dist/providers",
+		"build:offline": "npm run check:model-data && tsc -p tsconfig.build.json && node ../../scripts/package-files.ts clean dist/providers/data && node ../../scripts/package-files.ts copy src/providers/data dist/providers",
 		"test": "vitest --run"
 	},
 	"dependencies": {

@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-const script = fileURLToPath(new URL("./package-files.mjs", import.meta.url));
+const script = fileURLToPath(new URL("./package-files.ts", import.meta.url));
 
 function workspace(t) {
 	const directory = mkdtempSync(join(tmpdir(), "pi-package-files-"));
@@ -68,6 +68,36 @@ test("executable adds executable bits without removing existing permissions", (t
 	assert.equal(run(directory, "executable", "cli.js", "rpc.js").status, 0);
 	assert.equal(statSync(join(directory, "cli.js")).mode & 0o777, (mode | 0o111) & 0o777);
 	assert.equal(statSync(join(directory, "rpc.js")).mode & 0o111, 0o111);
+});
+
+test("copy handles absolute paths and asset names with spaces", (t) => {
+	const directory = workspace(t);
+	const source = join(directory, "asset dir");
+	const destination = join(directory, "output dir");
+	mkdirSync(source);
+	writeFileSync(join(source, "template file.html"), "<p>asset</p>");
+	const result = run(directory, "copy", join(source, "*.html"), destination);
+	assert.equal(result.status, 0, result.stderr);
+	assert.equal(readFileSync(join(destination, "template file.html"), "utf8"), "<p>asset</p>");
+});
+
+test("copy reports a destination that is a file", (t) => {
+	const directory = workspace(t);
+	writeFileSync(join(directory, "asset.css"), "body {}");
+	writeFileSync(join(directory, "not-a-directory"), "keep");
+	const result = run(directory, "copy", "asset.css", "not-a-directory");
+	assert.equal(result.status, 1);
+	assert.match(result.stderr, /EEXIST|ENOTDIR/);
+	assert.equal(readFileSync(join(directory, "not-a-directory"), "utf8"), "keep");
+});
+
+test("executable fails on a missing path without changing earlier permissions", (t) => {
+	const directory = workspace(t);
+	writeFileSync(join(directory, "cli.js"), "entry", { mode: 0o600 });
+	const result = run(directory, "executable", "missing", "cli.js");
+	assert.equal(result.status, 1);
+	assert.match(result.stderr, /ENOENT/);
+	assert.equal(statSync(join(directory, "cli.js")).mode & 0o111, 0);
 });
 
 test("invalid commands and missing arguments fail", (t) => {

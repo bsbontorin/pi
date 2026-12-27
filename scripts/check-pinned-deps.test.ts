@@ -3,12 +3,12 @@ import { spawnSync } from "node:child_process";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import test, { type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
-import test from "node:test";
 
 const script = fileURLToPath(new URL("./check-pinned-deps.ts", import.meta.url));
 
-async function check(t, manifest) {
+async function check(t: TestContext, manifest: unknown) {
 	const root = await mkdtemp(join(tmpdir(), "pi-pinned-deps-"));
 	t.after(() => rm(root, { recursive: true, force: true }));
 	await writeFile(join(root, "package.json"), JSON.stringify(manifest));

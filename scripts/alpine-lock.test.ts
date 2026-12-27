@@ -1,13 +1,17 @@
 import assert from "node:assert/strict";
-import { cpSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 import { pruneAlpineLock, pruneExtraneousLock } from "./alpine-lock.ts";
 
+type Lockfile = Parameters<typeof pruneAlpineLock>[0];
+type TestLockEntry = Lockfile["packages"][string] & { cpu?: string[]; version?: string };
+type TestLockfile = { packages: Record<string, TestLockEntry> };
+
 test("removes extraneous lock entries without removing required packages", () => {
-	const lock = {
+	const lock: TestLockfile = {
 		packages: {
 			"": { dependencies: { required: "1.0.0" } },
 			"node_modules/required": { version: "1.0.0" },
@@ -21,7 +25,7 @@ test("removes extraneous lock entries without removing required packages", () =>
 });
 
 test("removes only incompatible optional packages and their edges", () => {
-	const lock = {
+	const lock: TestLockfile = {
 		packages: {
 			"": { dependencies: { tool: "1.0.0" } },
 			"node_modules/tool": {
@@ -45,7 +49,7 @@ test("removes only incompatible optional packages and their edges", () => {
 });
 
 test("retains Linux musl packages for both architectures and wasm regardless of CPU metadata", () => {
-	const lock = {
+	const lock: TestLockfile = {
 		packages: {
 			"node_modules/linux-x64": { optional: true, os: ["linux"], libc: ["musl"], cpu: ["x64"] },
 			"node_modules/linux-arm64": { optional: true, os: ["linux"], libc: ["musl"], cpu: ["arm64"] },
@@ -66,8 +70,14 @@ test("CLI checks and writes only a safe Alpine lock", () => {
 		mkdirSync(join(root, "scripts"));
 		cpSync(new URL("./alpine-lock.ts", import.meta.url), join(root, "scripts", "alpine-lock.ts"));
 		const file = join(root, "package-lock.json");
-		const run = (...args) => spawnSync(process.execPath, [join(root, "scripts", "alpine-lock.ts"), ...args], { encoding: "utf8" });
-		const lock = { packages: { "": { optionalDependencies: { bad: "1" } }, "node_modules/bad": { optional: true, os: ["!linux"] } } };
+		const run = (...args: string[]) =>
+			spawnSync(process.execPath, [join(root, "scripts", "alpine-lock.ts"), ...args], { encoding: "utf8" });
+		const lock: TestLockfile = {
+			packages: {
+				"": { optionalDependencies: { bad: "1" } },
+				"node_modules/bad": { optional: true, os: ["!linux"] },
+			},
+		};
 		writeFileSync(file, `${JSON.stringify(lock, null, 2)}\n`);
 		assert.equal(run("--check").status, 1);
 		assert.equal(run("--write").status, 0);

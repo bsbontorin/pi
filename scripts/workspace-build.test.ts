@@ -1,11 +1,17 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+
+interface CodingAgentManifest {
+	version: string;
+}
 
 const root = fileURLToPath(new URL("..", import.meta.url));
-const manifest = JSON.parse(readFileSync(new URL("../packages/coding-agent/package.json", import.meta.url), "utf8"));
+const manifest = JSON.parse(
+	readFileSync(new URL("../packages/coding-agent/package.json", import.meta.url), "utf8"),
+) as CodingAgentManifest;
 const env = { ...process.env, PI_OFFLINE: "1" };
 
 test("built CLI reports the workspace version", () => {

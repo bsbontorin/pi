@@ -6,7 +6,7 @@ import { ProjectTrustStore } from "../src/core/trust-manager.ts";
 import { runMcpCommand } from "../src/extensions/mcp/cli.ts";
 import { startOAuthMcpServer } from "./suite/mcp-oauth-server.ts";
 
-const FIXTURE = resolve(import.meta.dirname, "../../mcp/test/fixtures/stdio-server.mjs");
+const FIXTURE = resolve(import.meta.dirname, "../../mcp/test/fixtures/stdio-server.ts");
 
 describe("pi mcp", () => {
 	const dirs: string[] = [];

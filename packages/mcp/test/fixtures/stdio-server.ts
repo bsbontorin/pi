@@ -1,12 +1,18 @@
 import { createInterface } from "node:readline";
 
+type StdioRequest = {
+	id?: unknown;
+	method?: unknown;
+	params: { arguments: { text: unknown } };
+};
+
 console.error("stdio fixture ready");
 const lines = createInterface({ input: process.stdin, crlfDelay: Infinity });
 
 for await (const line of lines) {
-	const message = JSON.parse(line);
+	const message = JSON.parse(line) as StdioRequest;
 	if (!("id" in message)) continue;
-	let result;
+	let result: unknown;
 	if (message.method === "initialize") {
 		result = {
 			protocolVersion: "2025-06-18",
@@ -20,7 +26,9 @@ for await (const line of lines) {
 	} else if (message.method === "ping") {
 		result = {};
 	} else {
-		process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", id: message.id, error: { code: -32601, message: "not found" } })}\n`);
+		process.stdout.write(
+			`${JSON.stringify({ jsonrpc: "2.0", id: message.id, error: { code: -32601, message: "not found" } })}\n`,
+		);
 		continue;
 	}
 	process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", id: message.id, result })}\n`);

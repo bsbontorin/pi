@@ -3,12 +3,12 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { McpClient, StdioTransport } from "../src/index.ts";
 
-const fixture = fileURLToPath(new URL("./fixtures/stdio-server.mjs", import.meta.url));
-const stubborn = fileURLToPath(new URL("./fixtures/stubborn-server.mjs", import.meta.url));
-const exitingParent = fileURLToPath(new URL("./fixtures/exiting-parent-server.mjs", import.meta.url));
-const exitingWrapper = fileURLToPath(new URL("./fixtures/exiting-wrapper-server.mjs", import.meta.url));
-const escapingLauncher = fileURLToPath(new URL("./fixtures/escaping-launcher-server.mjs", import.meta.url));
-const exitingHost = fileURLToPath(new URL("./fixtures/exiting-host.mjs", import.meta.url));
+const fixture = fileURLToPath(new URL("./fixtures/stdio-server.ts", import.meta.url));
+const stubborn = fileURLToPath(new URL("./fixtures/stubborn-server.ts", import.meta.url));
+const exitingParent = fileURLToPath(new URL("./fixtures/exiting-parent-server.ts", import.meta.url));
+const exitingWrapper = fileURLToPath(new URL("./fixtures/exiting-wrapper-server.ts", import.meta.url));
+const escapingLauncher = fileURLToPath(new URL("./fixtures/escaping-launcher-server.ts", import.meta.url));
+const exitingHost = fileURLToPath(new URL("./fixtures/exiting-host.ts", import.meta.url));
 
 function isAlive(pid: number): boolean {
 	try {

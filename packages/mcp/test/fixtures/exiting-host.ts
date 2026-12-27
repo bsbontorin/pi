@@ -2,11 +2,11 @@
 import { fileURLToPath } from "node:url";
 import { StdioTransport } from "../../src/transports/stdio.ts";
 
-const server = fileURLToPath(new URL("./helper-server.ts", import.meta.url));
+const server: string = fileURLToPath(new URL("./helper-server.ts", import.meta.url));
 const transport = new StdioTransport({
 	command: process.execPath,
 	args: [server],
-	onStderr: (chunk) => {
+	onStderr: (chunk: string) => {
 		const match = /helper (\d+)/.exec(chunk);
 		if (!match) return;
 		console.log(`helper ${match[1]}`);

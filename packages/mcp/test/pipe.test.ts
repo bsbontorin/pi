@@ -11,7 +11,7 @@ import {
 	type PipeTransportOptions,
 } from "../src/index.ts";
 
-const fixture = fileURLToPath(new URL("./fixtures/stdio-server.mjs", import.meta.url));
+const fixture = fileURLToPath(new URL("./fixtures/stdio-server.ts", import.meta.url));
 
 interface FakeProgram {
 	transport: PipeTransport;

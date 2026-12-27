@@ -25,6 +25,8 @@
 	},
 	"files": {
 		"includes": [
+			"scripts/build-coding-agent-bundle.ts",
+			"scripts/build-coding-agent-bundle.test.ts",
 			"scripts/package-files.ts",
 			"scripts/package-files.test.ts",
 			"scripts/check-runtime-deps.ts",

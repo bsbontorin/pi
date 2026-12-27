@@ -4,7 +4,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync }
 import { isBuiltin } from "node:module";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { build } from "esbuild";
+import { type BuildOptions, build, type Metafile, type Plugin } from "esbuild";
 
 const scriptDir = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(scriptDir, "..");
@@ -27,7 +27,7 @@ const allowedExternalPackages = new Set([
 	"supports-color",
 ]);
 
-const lazyJitiPlugin = {
+const lazyJitiPlugin: Plugin = {
 	name: "lazy-jiti-transform",
 	setup(build) {
 		build.onResolve({ filter: /^jiti\/static$/ }, () => ({
@@ -51,7 +51,7 @@ export function createJiti(...args) {
 	},
 };
 
-const httpsProxyAgentNamedExportPlugin = {
+const httpsProxyAgentNamedExportPlugin: Plugin = {
 	name: "https-proxy-agent-named-export",
 	setup(build) {
 		build.onResolve({ filter: /^https-proxy-agent$/ }, (args) => {
@@ -75,7 +75,7 @@ const httpsProxyAgentNamedExportPlugin = {
 	},
 };
 
-function commonBuildOptions() {
+function commonBuildOptions(): BuildOptions {
 	return {
 		absWorkingDir: repoRoot,
 		banner,
@@ -103,8 +103,8 @@ function commonBuildOptions() {
 	};
 }
 
-function validateExternalImports(metafiles) {
-	const unexpected = new Set();
+function validateExternalImports(metafiles: Metafile[]) {
+	const unexpected = new Set<string>();
 	for (const metafile of metafiles) {
 		for (const input of Object.values(metafile.inputs)) {
 			for (const imported of input.imports) {
@@ -120,7 +120,7 @@ function validateExternalImports(metafiles) {
 	}
 }
 
-function findContainingOutput(metafile, inputSuffix) {
+function findContainingOutput(metafile: Metafile, inputSuffix: string) {
 	const normalizedSuffix = inputSuffix.replaceAll("\\", "/");
 	for (const [outputPath, output] of Object.entries(metafile.outputs)) {
 		if (Object.keys(output.inputs).some((inputPath) => inputPath.replaceAll("\\", "/").endsWith(normalizedSuffix))) {
@@ -130,9 +130,10 @@ function findContainingOutput(metafile, inputSuffix) {
 	throw new Error(`Could not locate bundled output containing ${inputSuffix}`);
 }
 
-function outputBytes(metafiles) {
+function outputBytes(metafiles: Metafile[]) {
 	return metafiles.reduce(
-		(total, metafile) => total + Object.values(metafile.outputs).reduce((subtotal, output) => subtotal + output.bytes, 0),
+		(total, metafile) =>
+			total + Object.values(metafile.outputs).reduce((subtotal, output) => subtotal + output.bytes, 0),
 		0,
 	);
 }
@@ -156,6 +157,7 @@ mkdirSync(bundleDir, { recursive: true });
 
 const mainResult = await build({
 	...commonBuildOptions(),
+	metafile: true,
 	entryNames: "[name]",
 	entryPoints: {
 		"cli-runtime": join(codingAgentDistDir, "cli.js"),
@@ -167,7 +169,10 @@ const mainResult = await build({
 	splitting: true,
 });
 
-const bedrockLoaderOutput = findContainingOutput(mainResult.metafile, "packages/ai/dist/api/bedrock-converse-stream.lazy.js");
+const bedrockLoaderOutput = findContainingOutput(
+	mainResult.metafile,
+	"packages/ai/dist/api/bedrock-converse-stream.lazy.js",
+);
 const oauthLoaderOutput = findContainingOutput(mainResult.metafile, "packages/ai/dist/auth/oauth/load.js");
 const imageResizeOutput = findContainingOutput(mainResult.metafile, "packages/coding-agent/dist/utils/image-resize.js");
 const configOutput = findContainingOutput(mainResult.metafile, "packages/coding-agent/dist/config.js");
@@ -204,6 +209,7 @@ for (const match of oauthLoadSource.matchAll(/importOAuthModule\("\.\/([^"]+)\.t
 
 const lazyResult = await build({
 	...commonBuildOptions(),
+	metafile: true,
 	entryNames: "[name]",
 	entryPoints: lazyEntryPoints,
 	outdir: dirname(bedrockLoaderOutput),
@@ -216,6 +222,7 @@ const lazyResult = await build({
 // require(), or imports other than Node builtins.
 const codemodeWorkerResult = await build({
 	...commonBuildOptions(),
+	metafile: true,
 	banner: undefined,
 	entryNames: "[name]",
 	entryPoints: { "codemode-worker": join(codingAgentDistDir, "extensions", "codemode", "worker.js") },
@@ -223,7 +230,9 @@ const codemodeWorkerResult = await build({
 	splitting: false,
 });
 for (const [outputPath, output] of Object.entries(codemodeWorkerResult.metafile.outputs)) {
-	const invalid = output.imports.filter((imported) => imported.kind !== "import-statement" || !isBuiltin(imported.path));
+	const invalid = output.imports.filter(
+		(imported) => imported.kind !== "import-statement" || !isBuiltin(imported.path),
+	);
 	if (invalid.length > 0) {
 		throw new Error(
 			`Codemode worker must only import Node builtins: ${invalid.map((imported) => imported.path).join(", ")}`,

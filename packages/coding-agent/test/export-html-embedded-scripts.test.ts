@@ -9,6 +9,30 @@ import { initTheme } from "../src/modes/interactive/theme/theme.ts";
 const templateDir = new URL("../src/core/export-html/", import.meta.url);
 const readTemplateFile = (path: string) => readFileSync(new URL(path, templateDir), "utf-8");
 
+const vendorScripts = [
+	{
+		path: "vendor/marked.min.js",
+		marker: "(function(g,f){",
+		license: "(MIT License)",
+	},
+	{
+		path: "vendor/marked-cjk-friendly.min.js",
+		marker: "(function(){const d=",
+		license: "(MIT License)",
+	},
+	{
+		path: "vendor/highlight.min.js",
+		marker: "var hljs=function()",
+		license: "License: BSD-3-Clause",
+	},
+] as const;
+
+const readLeadingComment = (source: string): string => {
+	const end = source.indexOf("*/");
+	expect(end).toBeGreaterThan(-1);
+	return source.slice(0, end + 2);
+};
+
 // #12608
 describe("HTML export embedded scripts", () => {
 	let tempDir: string;
@@ -43,4 +67,24 @@ describe("HTML export embedded scripts", () => {
 			expect(html).toContain(readTemplateFile(path));
 		},
 	);
+
+	it("embeds licensed vendor scripts in runtime order before the application", () => {
+		const positions = vendorScripts.map(({ path, marker, license }) => {
+			const source = readTemplateFile(path);
+			const header = readLeadingComment(source);
+
+			expect(source).toContain(marker);
+			expect(header).toContain(license);
+			expect(html).toContain(header);
+			expect(html).toContain(marker);
+			return html.indexOf(marker);
+		});
+		const applicationMarker = "const strictStrikethroughRegex =";
+		expect(readTemplateFile("template.js")).toContain(applicationMarker);
+		expect(html).toContain(applicationMarker);
+
+		expect(positions[0]).toBeLessThan(positions[1]);
+		expect(positions[1]).toBeLessThan(positions[2]);
+		expect(positions[2]).toBeLessThan(html.indexOf(applicationMarker));
+	});
 });

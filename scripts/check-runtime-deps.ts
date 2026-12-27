@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { isBuiltin } from "node:module";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { type Node, type SourceFile, SyntaxKind } from "typescript/ast";
@@ -17,7 +17,6 @@ import {
 } from "typescript/ast/is";
 import { serverFS } from "typescript/fs";
 import { API } from "typescript/sync";
-import { getPublicWorkspacePackages } from "./workspace-packages.ts";
 
 // The API takes every file system callback or a sentinel for it; the ones not served from memory read the disk.
 const OS_FILE_SYSTEM = {
@@ -38,6 +37,17 @@ interface Manifest {
 	optionalDependencies?: Record<string, string>;
 	peerDependencies?: Record<string, string>;
 }
+
+const packages = readdirSync("packages", { withFileTypes: true })
+	.filter((entry) => entry.isDirectory() && existsSync(join("packages", entry.name, "package.json")))
+	.map((entry) => join("packages", entry.name))
+	.sort()
+	.filter((directory) => {
+		const { private: isPrivate } = JSON.parse(readFileSync(join(directory, "package.json"), "utf8")) as {
+			private?: boolean;
+		};
+		return isPrivate !== true;
+	});
 
 const failures: string[] = [];
 
@@ -109,8 +119,8 @@ function checkSource(source: SourceFile, manifest: Manifest): void {
 	visit(source);
 }
 
-const packages = getPublicWorkspacePackages()
-	.map(({ directory }) => ({ directory, sourceDirectory: resolve(directory, "src") }))
+const sourcePackages = packages
+	.map((directory) => ({ directory, sourceDirectory: resolve(directory, "src") }))
 	.filter(({ sourceDirectory }) => existsSync(sourceDirectory))
 	.map(({ directory, sourceDirectory }) => {
 		const configPath = resolve(directory, "tsconfig.build.json");
@@ -122,7 +132,7 @@ const packages = getPublicWorkspacePackages()
 	});
 
 const fallbackConfigs = new Set(
-	packages.map(({ configPath }) => configPath).filter((path) => path.endsWith(fallbackConfigName)),
+	sourcePackages.map(({ configPath }) => configPath).filter((path) => path.endsWith(fallbackConfigName)),
 );
 const api = new API({
 	cwd: process.cwd(),
@@ -133,8 +143,8 @@ const api = new API({
 	},
 });
 try {
-	const snapshot = api.createSnapshot({ openProjects: packages.map(({ configPath }) => configPath) });
-	for (const { sourceDirectory, manifest, configPath } of packages) {
+	const snapshot = api.createSnapshot({ openProjects: sourcePackages.map(({ configPath }) => configPath) });
+	for (const { sourceDirectory, manifest, configPath } of sourcePackages) {
 		const project = snapshot.getConfiguredProject(configPath)!;
 		const diagnostics = project.program.getConfigFileParsingDiagnostics();
 		if (diagnostics.length > 0) throw new Error(diagnostics.map((diagnostic) => diagnostic.text).join("\n"));

@@ -31,7 +31,6 @@
 			"scripts/package-files.test.ts",
 			"scripts/check-runtime-deps.ts",
 			"scripts/check-runtime-deps.test.ts",
-			"scripts/workspace-packages.ts",
 			"scripts/alpine-lock.ts",
 			"scripts/alpine-lock.test.ts",
 			"scripts/check-model-type-comparison.ts",

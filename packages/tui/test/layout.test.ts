@@ -207,6 +207,17 @@ describe("viewport layout", () => {
 		assert.deepStrictEqual(visibleLines(frame.lines), ["shown"]);
 	});
 
+	it("applies shared stack options to both orientations", () => {
+		assert.deepStrictEqual(
+			visibleLines(new HStack([new Text("a", 0, 0), new Text("b", 0, 0)], { gap: 1 }).render(5)),
+			["a b"],
+		);
+		assert.deepStrictEqual(
+			visibleLines(new VStack([new Text("a", 0, 0), new Text("b", 0, 0)], { gap: 1 }).render(5)),
+			["a", "", "b"],
+		);
+	});
+
 	it("tracks follow-end state and returns unused scroll delta", () => {
 		const scrollView = new ScrollView(new Text("1\n2\n3\n4\n5\n6", 0, 0), {
 			follow: "end",

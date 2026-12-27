@@ -1,13 +1,9 @@
 import { compositeTuiLine } from "../tui.ts";
 import { visibleWidth } from "../utils.ts";
-import { allocateStackSizes, Stack, type StackChild, type StackOptions, visibleStackEntries } from "./stack.ts";
+import { allocateStackSizes, Stack, visibleStackEntries } from "./stack.ts";
 
 export class HStack extends Stack {
 	protected readonly layoutType = "hstack" as const;
-
-	constructor(children: StackChild[] = [], options: StackOptions = {}) {
-		super(children, options);
-	}
 
 	override render(width: number): string[] {
 		const safeWidth = Math.max(1, width);

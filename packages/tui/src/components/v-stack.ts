@@ -1,11 +1,7 @@
-import { allocateStackSizes, Stack, type StackChild, type StackOptions, visibleStackEntries } from "./stack.ts";
+import { allocateStackSizes, Stack, visibleStackEntries } from "./stack.ts";
 
 export class VStack extends Stack {
 	protected readonly layoutType = "vstack" as const;
-
-	constructor(children: StackChild[] = [], options: StackOptions = {}) {
-		super(children, options);
-	}
 
 	override render(width: number): string[] {
 		const viewport = { width: Math.max(1, width), height: Number.MAX_SAFE_INTEGER };

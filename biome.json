@@ -35,6 +35,8 @@
 			"scripts/check-ts-relative-imports.test.ts",
 			"scripts/biome-check.ts",
 			"scripts/biome-check.test.ts",
+			"scripts/check-test-permissions.ts",
+			"scripts/check-test-permissions.test.ts",
 			"scripts/model-catalog-protocol.ts",
 			"scripts/model-catalog-protocol.test.ts",
 			"scripts/overlay-example.test.ts",

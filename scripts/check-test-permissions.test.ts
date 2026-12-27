@@ -1,21 +1,22 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-const checker = fileURLToPath(new URL("./check-test-permissions.mjs", import.meta.url));
+const checker = fileURLToPath(new URL("./check-test-permissions.ts", import.meta.url));
 
 test("permission preflight fails when the filesystem bypasses a test restriction", () => {
 	const dir = mkdtempSync(join(tmpdir(), "pi-permission-check-test-"));
 	const file = join(dir, "file");
-	const denied = (operation) => {
+	const denied = (operation: () => void): boolean => {
 		try {
 			operation();
 			return false;
-		} catch (error) {
+		} catch (error: unknown) {
+			assert.ok(error instanceof Error && "code" in error);
 			assert.equal(error.code, "EACCES");
 			return true;
 		}

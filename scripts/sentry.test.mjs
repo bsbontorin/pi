@@ -13,7 +13,7 @@ const expectations = {
 	check: ["npm:run check"],
 	"test-scripts": ["npm:run test:scripts"],
 	"test-tui": ["npm:run test --workspace packages/tui"],
-	"test-agent": ["setpriv:--bounding-set=-dac_override,-dac_read_search --no-new-privs ./test.sh sh -c node scripts/check-test-permissions.mjs && exec node node_modules/vitest/dist/cli.js --run --project @earendil-works/pi-coding-agent --project pi-coding-agent-isolated --maxWorkers 2"],
+	"test-agent": ["setpriv:--bounding-set=-dac_override,-dac_read_search --no-new-privs ./test.sh sh -c node scripts/check-test-permissions.ts && exec node node_modules/vitest/dist/cli.js --run --project @earendil-works/pi-coding-agent --project pi-coding-agent-isolated --maxWorkers 2"],
 	"test-agent-core": ["node:node_modules/vitest/dist/cli.js --run --project @earendil-works/pi-agent-core --maxWorkers 2"],
 	"test-ai": ["node:node_modules/vitest/dist/cli.js --run --project @earendil-works/pi-ai --maxWorkers 2"],
 	"test-codemode": ["node:node_modules/vitest/dist/cli.js --run --project @earendil-works/pi-codemode --maxWorkers 2"],

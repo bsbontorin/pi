@@ -29,7 +29,7 @@ case "${1:-}" in
       --64c3cfb0-bebc-45c6-9f71-f50948418a13) npm run check ;;
       --dc971873-7013-4b6f-af99-61deefc5c437) npm run test:scripts ;;
       --cef0c3e8-fa67-4745-b043-216687beb307) npm run test --workspace packages/tui ;;
-      --2e23626a-3b7a-4a84-b2d7-749cb02ef82d) setpriv --bounding-set=-dac_override,-dac_read_search --no-new-privs ./test.sh sh -c 'node scripts/check-test-permissions.mjs && exec node node_modules/vitest/dist/cli.js --run --project @earendil-works/pi-coding-agent --project pi-coding-agent-isolated --maxWorkers 2' ;;
+      --2e23626a-3b7a-4a84-b2d7-749cb02ef82d) setpriv --bounding-set=-dac_override,-dac_read_search --no-new-privs ./test.sh sh -c 'node scripts/check-test-permissions.ts && exec node node_modules/vitest/dist/cli.js --run --project @earendil-works/pi-coding-agent --project pi-coding-agent-isolated --maxWorkers 2' ;;
       --958a829b-0413-45d7-9997-01c5834d90c7) node node_modules/vitest/dist/cli.js --run --project @earendil-works/pi-agent-core --maxWorkers 2 ;;
       --037d9b72-ab94-4180-b217-981c7bb4a69b) ./test.sh node node_modules/vitest/dist/cli.js --run --project @earendil-works/pi-ai --maxWorkers 2 ;;
       --0fa4b57f-7a37-4b06-89c8-3d15b2dc4b37) node node_modules/vitest/dist/cli.js --run --project @earendil-works/pi-codemode --maxWorkers 2 ;;

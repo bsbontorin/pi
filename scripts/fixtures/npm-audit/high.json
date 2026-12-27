@@ -1,0 +1,16 @@
+{
+  "auditReportVersion": 2,
+  "vulnerabilities": {
+    "high-package": {
+      "via": [
+        {
+          "source": 9002,
+          "name": "high-package",
+          "title": "High severity advisory",
+          "severity": "high",
+          "range": ">=1.0.0 <2.0.0"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "auditReportVersion": 2,
+  "vulnerabilities": {
+    "critical-package": {
+      "via": [
+        {
+          "source": 9003,
+          "name": "critical-package",
+          "title": "Critical severity advisory",
+          "severity": "critical",
+          "range": ">=1.0.0 <2.0.0"
+        }
+      ]
+    }
+  }
+}

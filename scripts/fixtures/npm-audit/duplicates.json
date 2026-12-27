@@ -1,0 +1,29 @@
+{
+  "auditReportVersion": 2,
+  "vulnerabilities": {
+    "first-package": {
+      "via": [
+        {
+          "source": 9005,
+          "name": "shared-package",
+          "title": "Repeated advisory",
+          "severity": "high",
+          "range": ">=1.0.0 <2.0.0",
+          "url": "https://github.com/advisories/GHSA-repeat-0000-0000-0000"
+        }
+      ]
+    },
+    "second-package": {
+      "via": [
+        {
+          "source": 9005,
+          "name": "shared-package",
+          "title": "Repeated advisory",
+          "severity": "high",
+          "range": ">=1.0.0 <2.0.0",
+          "url": "https://github.com/advisories/GHSA-repeat-0000-0000-0000"
+        }
+      ]
+    }
+  }
+}

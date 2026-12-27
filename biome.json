@@ -42,6 +42,8 @@
 			"scripts/biome-check.test.ts",
 			"scripts/check-pinned-deps.ts",
 			"scripts/check-pinned-deps.test.ts",
+			"scripts/npm-audit.ts",
+			"scripts/npm-audit.test.ts",
 			"scripts/sentry-gates.ts",
 			"scripts/sentry.test.ts",
 			"scripts/alpine-workflows.test.ts",

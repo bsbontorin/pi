@@ -1,0 +1,30 @@
+{
+  "auditReportVersion": 2,
+  "vulnerabilities": {
+    "demo-package": {
+      "via": [
+        {
+          "source": 1234,
+          "name": "demo-package",
+          "dependency": "demo-package",
+          "title": "Demonstration advisory",
+          "url": "https://github.com/advisories/GHSA-demo-0000-0000-0000",
+          "severity": "moderate",
+          "range": ">=1.0.0 <2.0.0"
+        },
+        "demo-package"
+      ]
+    },
+    "low-package": {
+      "via": [
+        {
+          "source": 5678,
+          "name": "low-package",
+          "title": "Low severity advisory",
+          "severity": "low",
+          "range": ">=1.0.0 <2.0.0"
+        }
+      ]
+    }
+  }
+}

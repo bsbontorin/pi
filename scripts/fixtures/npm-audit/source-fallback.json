@@ -1,0 +1,16 @@
+{
+  "auditReportVersion": 2,
+  "vulnerabilities": {
+    "source-package": {
+      "via": [
+        {
+          "source": 9004,
+          "name": "source-package",
+          "title": "Source identifier advisory",
+          "severity": "moderate",
+          "range": ">=1.0.0 <2.0.0"
+        }
+      ]
+    }
+  }
+}

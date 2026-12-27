@@ -1,0 +1,16 @@
+{
+  "auditReportVersion": 2,
+  "vulnerabilities": {
+    "unknown-package": {
+      "via": [
+        {
+          "source": 9001,
+          "name": "unknown-package",
+          "title": "Unknown severity advisory",
+          "severity": "urgent",
+          "range": ">=1.0.0 <2.0.0"
+        }
+      ]
+    }
+  }
+}

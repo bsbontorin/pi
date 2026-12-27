@@ -1,12 +1,15 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const script = fileURLToPath(new URL("./biome-check.ts", import.meta.url));
+const repoRoot = fileURLToPath(new URL("../", import.meta.url));
+const biomeBin = createRequire(new URL("../package.json", import.meta.url)).resolve("@biomejs/biome/bin/biome");
 
 function git(cwd: string, ...args: string[]): void {
 	const result = spawnSync("git", args, { cwd, encoding: "utf8" });
@@ -36,6 +39,15 @@ test("changed mode checks tracked and untracked files, ignores deletions, and su
 	assert.equal(run(cwd, "--changed", "--write").status, 0);
 	assert.match(readFileSync(join(cwd, "tracked.js"), "utf8"), /console\.log\(1\)/);
 	assert.match(readFileSync(join(cwd, "new.js"), "utf8"), /console\.log\(2\)/);
+});
+
+test("Biome processes package-files.ts from the configured scope", () => {
+	const result = spawnSync(process.execPath, [biomeBin, "check", "--error-on-warnings", "scripts/package-files.ts"], {
+		cwd: repoRoot,
+		encoding: "utf8",
+	});
+	assert.equal(result.status, 0, result.stderr);
+	assert.match(result.stdout, /Checked 1 file/);
 });
 
 test("changed mode falls back to the whole directory if merge-base is unavailable", (t) => {

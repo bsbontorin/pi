@@ -4,7 +4,12 @@ import { join } from "node:path";
 import { type Context, createContext, runInContext } from "node:vm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { exportFromFile } from "../src/core/export-html/index.ts";
-import { CURRENT_SESSION_VERSION, type SessionHeader, type SessionMessageEntry } from "../src/core/session-manager.ts";
+import {
+	type CompactionEntry,
+	CURRENT_SESSION_VERSION,
+	type SessionHeader,
+	type SessionMessageEntry,
+} from "../src/core/session-manager.ts";
 import { initTheme } from "../src/modes/interactive/theme/theme.ts";
 
 interface DownloadRecord {
@@ -459,8 +464,17 @@ function sessionEntryData(tempDir: string): string {
 			timestamp: 0,
 		},
 	};
+	const compaction: CompactionEntry = {
+		type: "compaction",
+		id: "compaction-1",
+		parentId: toolResult.id,
+		timestamp,
+		summary: "Keep the important context",
+		firstKeptEntryId: toolResult.id,
+		tokensBefore: 1234,
+	};
 	return Buffer.from(
-		`${[header, skill, user, assistant, toolResult].map((entry) => JSON.stringify(entry)).join("\n")}\n`,
+		`${[header, skill, user, assistant, toolResult, compaction].map((entry) => JSON.stringify(entry)).join("\n")}\n`,
 	).toString("base64");
 }
 
@@ -568,6 +582,45 @@ describe("standalone HTML export interactions", () => {
 		expect(rerenderedOutput).not.toBeNull();
 		rerenderedNested?.click();
 		expect(rerenderedOutput?.classList.contains("expanded")).toBe(true);
+	});
+
+	it("expands compaction through delegated clicks while preserving selection, propagation, and rerender", async () => {
+		const { document } = await loadStandaloneViewer(html, "");
+		const compaction = document.querySelector(".compaction");
+		expect(compaction).not.toBeNull();
+		expect(compaction?.getAttribute("onclick")).toBeNull();
+		expect(compaction?.getAttribute("data-action")).toBe("toggle-compaction");
+		expect(compaction?.classList.contains("expanded")).toBe(false);
+
+		const nested = compaction?.querySelector(".compaction-content");
+		expect(nested).not.toBeNull();
+		let parentClicks = 0;
+		compaction?.addEventListener("click", () => {
+			parentClicks++;
+		});
+		nested?.click();
+		expect(compaction?.classList.contains("expanded")).toBe(true);
+		expect(parentClicks).toBe(1);
+
+		compaction?.classList.remove("expanded");
+		document.selectionText = "selected compaction summary";
+		nested?.click();
+		expect(compaction?.classList.contains("expanded")).toBe(false);
+		expect(parentClicks).toBe(2);
+
+		document.selectionText = "";
+		nested?.click();
+		expect(compaction?.classList.contains("expanded")).toBe(true);
+
+		// Re-render the message pane through tree navigation; delegated handling must survive.
+		document.querySelector(".tree-node")?.click();
+		const rerenderedCompaction = document.querySelector(".compaction");
+		const rerenderedNested = rerenderedCompaction?.querySelector(".compaction-content");
+		expect(rerenderedCompaction).not.toBeNull();
+		expect(rerenderedNested).not.toBeNull();
+		expect(rerenderedCompaction?.classList.contains("expanded")).toBe(false);
+		rerenderedNested?.click();
+		expect(rerenderedCompaction?.classList.contains("expanded")).toBe(true);
 	});
 
 	it("expands skill invocations through delegated clicks while preserving selection and propagation", async () => {

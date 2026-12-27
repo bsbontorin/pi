@@ -1424,7 +1424,7 @@
         }
 
         if (entry.type === 'compaction') {
-          return `<div class="compaction" id="${entryDomId}" onclick="if(window.getSelection().toString())return;this.classList.toggle('expanded')">
+          return `<div class="compaction" id="${entryDomId}" data-action="toggle-compaction">
             <div class="compaction-label">[compaction]</div>
             <div class="compaction-collapsed">Compacted from ${entry.tokensBefore.toLocaleString()} tokens</div>
             <div class="compaction-content"><strong>Compacted from ${entry.tokensBefore.toLocaleString()} tokens</strong>\n\n${escapeHtml(entry.summary)}</div>
@@ -2015,6 +2015,17 @@
         });
       };
 
+      const attachCompactionHandlers = () => {
+        const messagesEl = document.getElementById('messages');
+        messagesEl.addEventListener('click', (event) => {
+          const target = event.target;
+          const compaction = target?.closest?.('[data-action="toggle-compaction"]');
+          if (!compaction || !messagesEl.contains(compaction)) return;
+          if (window.getSelection().toString()) return;
+          compaction.classList.toggle('expanded');
+        });
+      };
+
       const attachHeaderHandlers = () => {
         document.querySelector('[data-action="toggle-thinking"]')?.addEventListener('click', () => {
           setThinkingExpanded(!thinkingExpanded);
@@ -2066,6 +2077,7 @@
 
       attachToolOutputHandlers();
       attachSkillInvocationHandlers();
+      attachCompactionHandlers();
 
       // Initial render
       // If URL has targetId, scroll to that specific message; otherwise stay at top

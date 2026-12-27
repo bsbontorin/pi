@@ -1570,7 +1570,7 @@
         if (lines.length > previewLines) {
           const preview = lines.slice(0, previewLines).join('\n');
           const remaining = lines.length - previewLines;
-          return `<div class="system-prompt expandable" onclick="if(window.getSelection().toString())return;this.classList.toggle('expanded')">
+          return `<div class="system-prompt expandable" data-action="toggle-system-prompt">
             <div class="system-prompt-header">${escapeHtml(title)}</div>
             <div class="system-prompt-preview">${escapeHtml(preview)}</div>
             <div class="system-prompt-expand-hint">... (${remaining} more lines, click to expand)</div>
@@ -2026,6 +2026,17 @@
         });
       };
 
+      const attachSystemPromptHandlers = () => {
+        const messagesEl = document.getElementById('messages');
+        messagesEl.addEventListener('click', (event) => {
+          const target = event.target;
+          const systemPrompt = target?.closest?.('[data-action="toggle-system-prompt"]');
+          if (!systemPrompt || !messagesEl.contains(systemPrompt)) return;
+          if (window.getSelection().toString()) return;
+          systemPrompt.classList.toggle('expanded');
+        });
+      };
+
       const attachHeaderHandlers = () => {
         document.querySelector('[data-action="toggle-thinking"]')?.addEventListener('click', () => {
           setThinkingExpanded(!thinkingExpanded);
@@ -2078,6 +2089,7 @@
       attachToolOutputHandlers();
       attachSkillInvocationHandlers();
       attachCompactionHandlers();
+      attachSystemPromptHandlers();
 
       // Initial render
       // If URL has targetId, scroll to that specific message; otherwise stay at top

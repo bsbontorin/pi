@@ -409,10 +409,21 @@ function sessionEntryData(tempDir: string): string {
 		timestamp,
 		cwd: tempDir,
 	} satisfies SessionHeader;
+	const system: SessionMessageEntry = {
+		type: "message",
+		id: "system-1",
+		parentId: null,
+		timestamp,
+		message: {
+			role: "system",
+			content: Array.from({ length: 12 }, (_, index) => `System instruction ${index + 1}`).join("\n"),
+			timestamp: 0,
+		},
+	};
 	const skill: SessionMessageEntry = {
 		type: "message",
 		id: "skill-1",
-		parentId: null,
+		parentId: system.id,
 		timestamp,
 		message: {
 			role: "user",
@@ -474,7 +485,7 @@ function sessionEntryData(tempDir: string): string {
 		tokensBefore: 1234,
 	};
 	return Buffer.from(
-		`${[header, skill, user, assistant, toolResult, compaction].map((entry) => JSON.stringify(entry)).join("\n")}\n`,
+		`${[header, system, skill, user, assistant, toolResult, compaction].map((entry) => JSON.stringify(entry)).join("\n")}\n`,
 	).toString("base64");
 }
 
@@ -621,6 +632,45 @@ describe("standalone HTML export interactions", () => {
 		expect(rerenderedCompaction?.classList.contains("expanded")).toBe(false);
 		rerenderedNested?.click();
 		expect(rerenderedCompaction?.classList.contains("expanded")).toBe(true);
+	});
+
+	it("expands system prompts through delegated clicks while preserving selection, bubbling, and rerender", async () => {
+		const { document } = await loadStandaloneViewer(html, "");
+		const systemPrompt = document.querySelector(".system-prompt.expandable");
+		expect(systemPrompt).not.toBeNull();
+		expect(systemPrompt?.getAttribute("onclick")).toBeNull();
+		expect(systemPrompt?.getAttribute("data-action")).toBe("toggle-system-prompt");
+		expect(systemPrompt?.classList.contains("expanded")).toBe(false);
+
+		const nested = systemPrompt?.querySelector(".system-prompt-preview");
+		expect(nested).not.toBeNull();
+		let parentClicks = 0;
+		systemPrompt?.addEventListener("click", () => {
+			parentClicks++;
+		});
+		nested?.click();
+		expect(systemPrompt?.classList.contains("expanded")).toBe(true);
+		expect(parentClicks).toBe(1);
+
+		systemPrompt?.classList.remove("expanded");
+		document.selectionText = "selected system prompt";
+		nested?.click();
+		expect(systemPrompt?.classList.contains("expanded")).toBe(false);
+		expect(parentClicks).toBe(2);
+
+		document.selectionText = "";
+		nested?.click();
+		expect(systemPrompt?.classList.contains("expanded")).toBe(true);
+
+		// Re-render the message pane through tree navigation; delegated handling must survive.
+		document.querySelector(".tree-node")?.click();
+		const rerenderedSystemPrompt = document.querySelector(".system-prompt.expandable");
+		const rerenderedNested = rerenderedSystemPrompt?.querySelector(".system-prompt-header");
+		expect(rerenderedSystemPrompt).not.toBeNull();
+		expect(rerenderedNested).not.toBeNull();
+		expect(rerenderedSystemPrompt?.classList.contains("expanded")).toBe(false);
+		rerenderedNested?.click();
+		expect(rerenderedSystemPrompt?.classList.contains("expanded")).toBe(true);
 	});
 
 	it("expands skill invocations through delegated clicks while preserving selection and propagation", async () => {

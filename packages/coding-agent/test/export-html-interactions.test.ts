@@ -404,10 +404,21 @@ function sessionEntryData(tempDir: string): string {
 		timestamp,
 		cwd: tempDir,
 	} satisfies SessionHeader;
+	const skill: SessionMessageEntry = {
+		type: "message",
+		id: "skill-1",
+		parentId: null,
+		timestamp,
+		message: {
+			role: "user",
+			content: '<skill name="demo" location="/tmp/demo">\nSkill **content**\n</skill>\n\nUser request',
+			timestamp: 0,
+		},
+	};
 	const user: SessionMessageEntry = {
 		type: "message",
 		id: "user-1",
-		parentId: null,
+		parentId: skill.id,
 		timestamp,
 		message: { role: "user", content: "Run the command", timestamp: 0 },
 	};
@@ -449,7 +460,7 @@ function sessionEntryData(tempDir: string): string {
 		},
 	};
 	return Buffer.from(
-		`${[header, user, assistant, toolResult].map((entry) => JSON.stringify(entry)).join("\n")}\n`,
+		`${[header, skill, user, assistant, toolResult].map((entry) => JSON.stringify(entry)).join("\n")}\n`,
 	).toString("base64");
 }
 
@@ -557,6 +568,42 @@ describe("standalone HTML export interactions", () => {
 		expect(rerenderedOutput).not.toBeNull();
 		rerenderedNested?.click();
 		expect(rerenderedOutput?.classList.contains("expanded")).toBe(true);
+	});
+
+	it("expands skill invocations through delegated clicks while preserving selection and propagation", async () => {
+		const { document } = await loadStandaloneViewer(html, "");
+		const invocation = document.querySelector(".skill-invocation");
+		expect(invocation).not.toBeNull();
+		expect(invocation?.getAttribute("onclick")).toBeNull();
+		expect(invocation?.getAttribute("data-action")).toBe("toggle-skill-invocation");
+		expect(invocation?.classList.contains("expanded")).toBe(false);
+
+		const nested = invocation?.querySelector(".skill-invocation-content");
+		expect(nested).not.toBeNull();
+		let parentClicks = 0;
+		invocation?.addEventListener("click", () => {
+			parentClicks++;
+		});
+		nested?.click();
+		expect(invocation?.classList.contains("expanded")).toBe(true);
+		expect(parentClicks).toBe(1);
+
+		invocation?.classList.remove("expanded");
+		document.selectionText = "selected skill content";
+		nested?.click();
+		expect(invocation?.classList.contains("expanded")).toBe(false);
+
+		document.selectionText = "";
+		nested?.click();
+		expect(invocation?.classList.contains("expanded")).toBe(true);
+
+		// Re-render the message pane through tree navigation; delegated handling must survive.
+		document.querySelector(".tree-node")?.click();
+		const rerenderedInvocation = document.querySelector(".skill-invocation");
+		const rerenderedNested = rerenderedInvocation?.querySelector(".skill-invocation-content");
+		expect(rerenderedInvocation).not.toBeNull();
+		rerenderedNested?.click();
+		expect(rerenderedInvocation?.classList.contains("expanded")).toBe(true);
 	});
 
 	it("downloads the current session as JSONL with its session id", async () => {

@@ -1307,7 +1307,7 @@
               let html = `<div class="skill-user-entry" id="${entryDomId}">${copyBtnHtml}${tsHtml}`;
 
               // Skill invocation (collapsed by default, click to expand)
-              html += `<div class="skill-invocation" onclick="if(window.getSelection().toString())return;this.classList.toggle('expanded')">
+              html += `<div class="skill-invocation" data-action="toggle-skill-invocation">
                 <div class="skill-invocation-label">[skill] ${escapeHtml(skillBlock.name)}</div>
                 <div class="skill-invocation-collapsed">${escapeHtml(skillBlock.name)} (click to expand)</div>
                 <div class="skill-invocation-content markdown-content">${safeMarkedParse(skillBlock.content)}</div>
@@ -2004,6 +2004,17 @@
         });
       };
 
+      const attachSkillInvocationHandlers = () => {
+        const messagesEl = document.getElementById('messages');
+        messagesEl.addEventListener('click', (event) => {
+          const target = event.target;
+          const invocation = target?.closest?.('[data-action="toggle-skill-invocation"]');
+          if (!invocation || !messagesEl.contains(invocation)) return;
+          if (window.getSelection().toString()) return;
+          invocation.classList.toggle('expanded');
+        });
+      };
+
       const attachHeaderHandlers = () => {
         document.querySelector('[data-action="toggle-thinking"]')?.addEventListener('click', () => {
           setThinkingExpanded(!thinkingExpanded);
@@ -2054,6 +2065,7 @@
       });
 
       attachToolOutputHandlers();
+      attachSkillInvocationHandlers();
 
       // Initial render
       // If URL has targetId, scroll to that specific message; otherwise stay at top

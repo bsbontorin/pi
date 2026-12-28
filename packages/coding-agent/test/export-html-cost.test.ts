@@ -1,6 +1,9 @@
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { runInNewContext } from "node:vm";
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { buildExportHtmlViewer, DEFAULT_INPUT_PATH } from "../../../scripts/build-export-html-viewer.ts";
 
 type ExportStats = {
 	tokens: {
@@ -18,17 +21,30 @@ type ExportStats = {
 	};
 };
 
-/** Run the exported page's computeStats on session entries. */
+let generatedViewer: string;
+let tempDir: string;
+
+beforeAll(async () => {
+	tempDir = mkdtempSync(join(tmpdir(), "pi-export-cost-"));
+	const generatedViewerPath = join(tempDir, "viewer.js");
+	await buildExportHtmlViewer({ inputPath: DEFAULT_INPUT_PATH, outputPath: generatedViewerPath });
+	generatedViewer = readFileSync(generatedViewerPath, "utf-8");
+});
+
+afterAll(() => {
+	rmSync(tempDir, { force: true, recursive: true });
+});
+
+/** Run the generated page's computeStats on session entries. */
 function computeExportStats(entries: unknown[]): ExportStats | undefined {
-	const templateJs = readFileSync(new URL("../src/core/export-html/template.js", import.meta.url), "utf-8");
-	const functionStart = templateJs.indexOf("function computeStats(entryList)");
-	const functionEnd = templateJs.indexOf("const globalStats = computeStats(entries);");
+	const functionStart = generatedViewer.indexOf("function computeStats(entryList)");
+	const functionEnd = generatedViewer.indexOf("const globalStats = computeStats(entries);");
 	expect(functionStart).toBeGreaterThanOrEqual(0);
 	expect(functionEnd).toBeGreaterThan(functionStart);
 
 	const context: { result?: ExportStats } = {};
 	runInNewContext(
-		`${templateJs.slice(functionStart, functionEnd)}
+		`${generatedViewer.slice(functionStart, functionEnd)}
 		result = computeStats(${JSON.stringify(entries)});`,
 		context,
 	);

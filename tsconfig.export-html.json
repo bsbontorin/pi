@@ -1,0 +1,12 @@
+{
+	"extends": "./tsconfig.json",
+	"compilerOptions": {
+		"lib": ["ES2024", "DOM"]
+	},
+	"include": [
+		"packages/coding-agent/src/core/export-html/template.ts",
+		"packages/coding-agent/src/core/export-html/template-vendors.d.ts",
+		"scripts/build-export-html-viewer.ts",
+		"scripts/build-export-html-viewer.test.ts"
+	]
+}

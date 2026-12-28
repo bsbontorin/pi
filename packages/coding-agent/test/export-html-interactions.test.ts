@@ -1,8 +1,9 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Context, createContext, runInContext } from "node:vm";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { buildExportHtmlViewer, DEFAULT_INPUT_PATH } from "../../../scripts/build-export-html-viewer.ts";
 import { exportFromFile, exportSessionToHtml } from "../src/core/export-html/index.ts";
 import {
 	type CompactionEntry,
@@ -417,6 +418,28 @@ const inspectTool = {
 	} as never,
 };
 
+const vendorPaths = ["vendor/marked.min.js", "vendor/marked-cjk-friendly.min.js", "vendor/highlight.min.js"] as const;
+
+async function stageExportHtmlPackage(): Promise<string> {
+	const packageDir = mkdtempSync(join(tmpdir(), "pi-export-package-"));
+	try {
+		const exportDir = join(packageDir, "dist", "core", "export-html");
+		mkdirSync(join(exportDir, "vendor"), { recursive: true });
+		for (const path of ["template.html", "template.css", ...vendorPaths]) {
+			writeFileSync(
+				join(exportDir, path),
+				readFileSync(new URL(`../src/core/export-html/${path}`, import.meta.url)),
+			);
+		}
+		const generatedViewerPath = join(exportDir, "template.js");
+		await buildExportHtmlViewer({ inputPath: DEFAULT_INPUT_PATH, outputPath: generatedViewerPath });
+		return packageDir;
+	} catch (error) {
+		rmSync(packageDir, { recursive: true, force: true });
+		throw error;
+	}
+}
+
 function legacySessionEntryData(tempDir: string): string {
 	const timestamp = new Date(0).toISOString();
 	const header = {
@@ -576,26 +599,45 @@ async function loadStandaloneViewer(
 
 describe("standalone HTML export interactions", () => {
 	let tempDir: string;
+	let packageDir: string;
 	let html: string;
 	let legacyHtml: string;
+	let envStubbed = false;
 
 	beforeAll(async () => {
-		initTheme("dark");
-		tempDir = mkdtempSync(join(tmpdir(), "pi-export-interactions-"));
-		const sessionPath = join(tempDir, "session.jsonl");
-		writeFileSync(sessionPath, Buffer.from(sessionEntryData(tempDir), "base64"));
-		html = readFileSync(await exportFromFile(sessionPath, join(tempDir, "out.html")), "utf8");
+		try {
+			initTheme("dark");
+			tempDir = mkdtempSync(join(tmpdir(), "pi-export-interactions-"));
+			packageDir = await stageExportHtmlPackage();
+			vi.stubEnv("PI_PACKAGE_DIR", packageDir);
+			envStubbed = true;
 
-		const legacySessionPath = join(tempDir, "legacy-session.jsonl");
-		writeFileSync(legacySessionPath, Buffer.from(legacySessionEntryData(tempDir), "base64"));
-		const legacySession = SessionManager.open(legacySessionPath);
-		const legacyOutputPath = join(tempDir, "legacy-out.html");
-		await exportSessionToHtml(legacySession, { systemPrompt: "", tools: [inspectTool] } as never, legacyOutputPath);
-		legacyHtml = readFileSync(legacyOutputPath, "utf8");
+			const sessionPath = join(tempDir, "session.jsonl");
+			writeFileSync(sessionPath, Buffer.from(sessionEntryData(tempDir), "base64"));
+			html = readFileSync(await exportFromFile(sessionPath, join(tempDir, "out.html")), "utf8");
+
+			const legacySessionPath = join(tempDir, "legacy-session.jsonl");
+			writeFileSync(legacySessionPath, Buffer.from(legacySessionEntryData(tempDir), "base64"));
+			const legacySession = SessionManager.open(legacySessionPath);
+			const legacyOutputPath = join(tempDir, "legacy-out.html");
+			await exportSessionToHtml(
+				legacySession,
+				{ systemPrompt: "", tools: [inspectTool] } as never,
+				legacyOutputPath,
+			);
+			legacyHtml = readFileSync(legacyOutputPath, "utf8");
+		} catch (error) {
+			if (envStubbed) vi.unstubAllEnvs();
+			if (tempDir) rmSync(tempDir, { recursive: true, force: true });
+			if (packageDir) rmSync(packageDir, { recursive: true, force: true });
+			throw error;
+		}
 	});
 
 	afterAll(() => {
-		rmSync(tempDir, { recursive: true, force: true });
+		if (envStubbed) vi.unstubAllEnvs();
+		if (tempDir) rmSync(tempDir, { recursive: true, force: true });
+		if (packageDir) rmSync(packageDir, { recursive: true, force: true });
 	});
 
 	it("deep-links to the requested session entry and scrolls it into view", async () => {

@@ -1,7 +1,9 @@
 import type { AgentState } from "@earendil-works/pi-agent-core";
 import { existsSync, readFileSync, writeFileSync } from "fs";
+import { createRequire } from "module";
 import { basename, join } from "path";
-import { APP_NAME, getExportTemplateDir } from "../../config.ts";
+import { fileURLToPath } from "url";
+import { APP_NAME, getPackageDir } from "../../config.ts";
 import { getResolvedThemeColors, getThemeExportColors } from "../../modes/interactive/theme/theme.ts";
 import { normalizePath, resolvePath } from "../../utils/paths.ts";
 import type { ToolDefinition } from "../extensions/types.ts";
@@ -137,14 +139,98 @@ interface SessionData {
 	renderedTools?: Record<string, RenderedToolHtml>;
 }
 
+const GENERATED_VIEWER_MARKER = "/* pi-export-html-viewer-output:v1 */";
+
+interface EsbuildSourceResult {
+	readonly outputFiles?: readonly [{ readonly text: string }, ...{ readonly text: string }[]];
+}
+
+interface EsbuildSourceModule {
+	buildSync(options: {
+		absWorkingDir: string;
+		banner: { js: string };
+		bundle: true;
+		entryPoints: readonly [string];
+		format: "iife";
+		logLevel: "silent";
+		outfile?: never;
+		platform: "browser";
+		write: false;
+		target: "es2022";
+	}): EsbuildSourceResult;
+}
+
+function isSourceRuntime(packageDir: string): boolean {
+	const currentModulePath = fileURLToPath(import.meta.url);
+	return (
+		currentModulePath.endsWith("/src/core/export-html/index.ts") &&
+		existsSync(join(packageDir, "src", "core", "export-html", "template.ts"))
+	);
+}
+
+function escapeScriptTerminator(source: string): string {
+	return source.replaceAll(/<\/script/gi, "<\\/script");
+}
+
+function validateViewer(source: string, sourcePath: string): string {
+	if (!source.startsWith(GENERATED_VIEWER_MARKER)) {
+		throw new Error(`Invalid HTML viewer at ${sourcePath}: missing generated output marker`);
+	}
+	if (/<\/script/i.test(source)) {
+		throw new Error(`Invalid HTML viewer at ${sourcePath}: contains an unescaped script terminator`);
+	}
+	return source;
+}
+
+function buildSourceViewer(templatePath: string, packageDir: string): string {
+	let esbuild: EsbuildSourceModule;
+	try {
+		esbuild = createRequire(import.meta.url)("esbuild") as EsbuildSourceModule;
+	} catch (error) {
+		const reason = error instanceof Error ? `: ${error.message}` : "";
+		throw new Error(`Source HTML export requires the development dependency esbuild${reason}`);
+	}
+
+	const result = esbuild.buildSync({
+		absWorkingDir: packageDir,
+		banner: { js: GENERATED_VIEWER_MARKER },
+		bundle: true,
+		entryPoints: [templatePath],
+		format: "iife",
+		logLevel: "silent",
+		platform: "browser",
+		target: "es2022",
+		write: false,
+	});
+	const output = result.outputFiles?.[0]?.text;
+	if (!output) throw new Error(`Source HTML viewer build produced no output: ${templatePath}`);
+	return validateViewer(escapeScriptTerminator(output), templatePath);
+}
+
+function getRuntimeTemplateDir(packageDir: string): string {
+	return join(packageDir, isSourceRuntime(packageDir) ? "src" : "dist", "core", "export-html");
+}
+
+function readViewer(templateDir: string, packageDir: string): string {
+	const sourcePath = join(templateDir, "template.ts");
+	if (isSourceRuntime(packageDir)) return buildSourceViewer(sourcePath, packageDir);
+
+	const outputPath = join(templateDir, "template.js");
+	if (!existsSync(outputPath)) {
+		throw new Error(`Built HTML viewer is missing: ${outputPath}; rebuild the package before exporting`);
+	}
+	return validateViewer(readFileSync(outputPath, "utf-8"), outputPath);
+}
+
 /**
  * Core HTML generation logic shared by both export functions.
  */
 function generateHtml(sessionData: SessionData, themeName?: string): string {
-	const templateDir = getExportTemplateDir();
+	const packageDir = getPackageDir();
+	const templateDir = getRuntimeTemplateDir(packageDir);
 	const template = readFileSync(join(templateDir, "template.html"), "utf-8");
 	const templateCss = readFileSync(join(templateDir, "template.css"), "utf-8");
-	const templateJs = readFileSync(join(templateDir, "template.js"), "utf-8");
+	const templateJs = readViewer(templateDir, packageDir);
 	const markedJs = readFileSync(join(templateDir, "vendor", "marked.min.js"), "utf-8");
 	const markedCjkFriendlyJs = readFileSync(join(templateDir, "vendor", "marked-cjk-friendly.min.js"), "utf-8");
 	const hljsJs = readFileSync(join(templateDir, "vendor", "highlight.min.js"), "utf-8");

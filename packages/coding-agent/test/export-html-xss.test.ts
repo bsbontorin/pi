@@ -1,8 +1,23 @@
-import { readFileSync } from "fs";
-import { describe, expect, it } from "vitest";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { buildExportHtmlViewer, DEFAULT_INPUT_PATH } from "../../../scripts/build-export-html-viewer.ts";
 
 describe("export HTML markdown link sanitization", () => {
-	const templateJs = readFileSync(new URL("../src/core/export-html/template.js", import.meta.url), "utf-8");
+	let temporaryDirectory: string;
+	let templateJs: string;
+
+	beforeAll(async () => {
+		temporaryDirectory = mkdtempSync(join(tmpdir(), "pi-export-html-xss-"));
+		const outputPath = join(temporaryDirectory, "viewer.js");
+		await buildExportHtmlViewer({ inputPath: DEFAULT_INPUT_PATH, outputPath });
+		templateJs = readFileSync(outputPath, "utf-8");
+	});
+
+	afterAll(() => {
+		rmSync(temporaryDirectory, { force: true, recursive: true });
+	});
 
 	it("overrides the marked link renderer to use scheme allow-list sanitization", () => {
 		expect(templateJs).toMatch(/link\s*\(\s*token\s*\)/);
@@ -16,7 +31,7 @@ describe("export HTML markdown link sanitization", () => {
 	});
 
 	it("strips C0 controls before checking and emitting markdown URLs", () => {
-		expect(templateJs).toContain("replace(/[\\x00-\\x1f\\x7f]/g, '')");
+		expect(templateJs).toContain('replace(/[\\x00-\\x1f\\x7f]/g, "");');
 		expect(templateJs).not.toMatch(/\^\\s\*\(javascript\|vbscript\|data\):/i);
 	});
 
@@ -52,7 +67,7 @@ describe("export HTML markdown link sanitization", () => {
 		expect(templateJs).not.toMatch(/\[model: \$\{entry\.modelId\}\]/);
 		expect(templateJs).not.toMatch(/\[thinking: \$\{entry\.thinkingLevel\}\]/);
 		expect(templateJs).not.toMatch(/\[\$\{entry\.type\}\]/);
-		expect(templateJs).toMatch(/\$\{escapeHtml\(msg\.toolName \|\| 'tool'\)\}/);
+		expect(templateJs).toMatch(/\$\{escapeHtml\(msg\.toolName \|\| ["']tool["']\)\}/);
 		expect(templateJs).toMatch(/\$\{escapeHtml\(msg\.role\)\}/);
 		expect(templateJs).toMatch(/\$\{escapeHtml\(entry\.modelId\)\}/);
 		expect(templateJs).toMatch(/\$\{escapeHtml\(entry\.thinkingLevel\)\}/);
@@ -62,6 +77,6 @@ describe("export HTML markdown link sanitization", () => {
 	it("escapes model names in the exported header", () => {
 		// Assistant message provider/model values are collected from the session and rendered with innerHTML.
 		expect(templateJs).not.toMatch(/\$\{globalStats\.models\.join\(', '\) \|\| 'unknown'\}/);
-		expect(templateJs).toMatch(/\$\{escapeHtml\(globalStats\.models\.join\(', '\) \|\| 'unknown'\)\}/);
+		expect(templateJs).toMatch(/\$\{escapeHtml\(globalStats\.models\.join\(["']?, ["']?\) \|\| ["']unknown["']\)\}/);
 	});
 });

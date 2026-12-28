@@ -1,7 +1,10 @@
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { runInNewContext } from "node:vm";
 import { getSystemMessageText, renderSystemMessageUpdate, type SystemMessage } from "@earendil-works/pi-ai";
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { buildExportHtmlViewer, DEFAULT_INPUT_PATH } from "../../../scripts/build-export-html-viewer.ts";
 
 interface SystemHelpers {
 	getSystemMessageText(message: SystemMessage): string;
@@ -10,17 +13,29 @@ interface SystemHelpers {
 	describeSystemUpdate(message: SystemMessage): string;
 }
 
-const templateJs = readFileSync(new URL("../src/core/export-html/template.js", import.meta.url), "utf-8");
+let generatedViewer: string;
+let tempDir: string;
+
+beforeAll(async () => {
+	tempDir = mkdtempSync(join(tmpdir(), "pi-export-system-"));
+	const generatedViewerPath = join(tempDir, "viewer.js");
+	await buildExportHtmlViewer({ inputPath: DEFAULT_INPUT_PATH, outputPath: generatedViewerPath });
+	generatedViewer = readFileSync(generatedViewerPath, "utf-8");
+});
+
+afterAll(() => {
+	rmSync(tempDir, { force: true, recursive: true });
+});
 
 function loadSystemHelpers(entries: unknown[]): SystemHelpers {
-	const start = templateJs.indexOf("function systemContentText(content)");
-	const end = templateJs.indexOf("const hasSystemEntries");
+	const start = generatedViewer.indexOf("function isNonEmptyTextBlock(block)");
+	const end = generatedViewer.indexOf("const hasSystemEntries");
 	expect(start).toBeGreaterThanOrEqual(0);
 	expect(end).toBeGreaterThan(start);
 	const context: { entries: unknown[]; helpers?: SystemHelpers } = { entries };
 	runInNewContext(
 		`const byId = new Map(entries.map(entry => [entry.id, entry]));
-		${templateJs.slice(start, end)}
+		${generatedViewer.slice(start, end)}
 		helpers = { getSystemMessageText, renderSystemMessageUpdate, isLeadingSystemEntry, describeSystemUpdate };`,
 		context,
 	);
@@ -76,8 +91,8 @@ describe("export HTML system messages", () => {
 	});
 
 	it("renders system entries in the transcript", () => {
-		expect(templateJs).toMatch(/if \(msg\.role === 'system'\) \{\s*let html = '';/);
-		expect(templateJs).toContain("renderSystemPromptBlock('System Prompt', text)");
-		expect(templateJs).toContain("renderToolsList('Available Tools', msg.toolsAdded)");
+		expect(generatedViewer).toMatch(/if \(msg\.role === ["']system["']\) \{\s*let html = ["']{2};/);
+		expect(generatedViewer).toMatch(/renderSystemPromptBlock\(["']System Prompt["'], text\)/);
+		expect(generatedViewer).toMatch(/renderToolsList\(["']Available Tools["'], msg\.toolsAdded\)/);
 	});
 });

@@ -1,8 +1,23 @@
-import { readFileSync } from "fs";
-import { describe, expect, it } from "vitest";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { buildExportHtmlViewer, DEFAULT_INPUT_PATH } from "../../../scripts/build-export-html-viewer.ts";
 
 describe("export HTML skill block rendering", () => {
-	const templateJs = readFileSync(new URL("../src/core/export-html/template.js", import.meta.url), "utf-8");
+	let temporaryDirectory: string;
+	let templateJs: string;
+
+	beforeAll(async () => {
+		temporaryDirectory = mkdtempSync(join(tmpdir(), "pi-export-html-skill-"));
+		const outputPath = join(temporaryDirectory, "viewer.js");
+		await buildExportHtmlViewer({ inputPath: DEFAULT_INPUT_PATH, outputPath });
+		templateJs = readFileSync(outputPath, "utf-8");
+	});
+
+	afterAll(() => {
+		rmSync(temporaryDirectory, { force: true, recursive: true });
+	});
 
 	it("strips skill wrapper XML from user message rendering", () => {
 		// Skill commands store a structural wrapper in the raw user message:

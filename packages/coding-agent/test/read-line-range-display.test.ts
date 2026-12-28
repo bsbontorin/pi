@@ -1,10 +1,11 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import { runInNewContext } from "node:vm";
 import type { TUI } from "@earendil-works/pi-tui";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { buildExportHtmlViewer, DEFAULT_INPUT_PATH } from "../../../scripts/build-export-html-viewer.ts";
 import { exportFromFile } from "../src/core/export-html/index.ts";
 import {
 	CURRENT_SESSION_VERSION,
@@ -18,6 +19,34 @@ import { ToolExecutionComponent } from "../src/modes/interactive/components/tool
 import { TreeSelectorComponent } from "../src/modes/interactive/components/tree-selector.ts";
 import { initTheme } from "../src/modes/interactive/theme/theme.ts";
 
+const templateDir = new URL("../src/core/export-html/", import.meta.url);
+const templateAssets = [
+	"template.html",
+	"template.css",
+	"vendor/marked.min.js",
+	"vendor/marked-cjk-friendly.min.js",
+	"vendor/highlight.min.js",
+] as const;
+
+async function stageGeneratedViewer(): Promise<string> {
+	const packageDir = mkdtempSync(join(tmpdir(), "pi-read-range-package-"));
+	try {
+		const exportDir = join(packageDir, "dist", "core", "export-html");
+		mkdirSync(join(exportDir, "vendor"), { recursive: true });
+		for (const asset of templateAssets) {
+			writeFileSync(join(exportDir, asset), readFileSync(new URL(asset, templateDir)));
+		}
+		await buildExportHtmlViewer({
+			inputPath: DEFAULT_INPUT_PATH,
+			outputPath: join(exportDir, "template.js"),
+		});
+		return packageDir;
+	} catch (error) {
+		rmSync(packageDir, { recursive: true, force: true });
+		throw error;
+	}
+}
+
 interface HtmlViewer {
 	formatReadLineRange: typeof formatReadLineRange;
 	getTreeNodeDisplayHtml(entry: SessionMessageEntry): string;
@@ -29,24 +58,22 @@ function loadHtmlViewer(html: string): HtmlViewer {
 	const sessionData = html.match(/<script id="session-data" type="application\/json">([^<]+)<\/script>/)?.[1];
 	const script = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].at(-1)?.[1];
 	if (!sessionData || !script) throw new Error("Missing exported session data or viewer script");
-	return runInNewContext(
-		script.replace(
-			"marked.use({",
-			"return { formatReadLineRange, getTreeNodeDisplayHtml, renderEntry }; marked.use({",
-		),
-		{
-			atob,
-			TextDecoder,
-			URLSearchParams,
-			document: { getElementById: () => ({ textContent: sessionData }), querySelector: () => null },
-			window: { location: { search: "" } },
-		},
-	);
+	const instrumentedScript = script
+		.replace("  (function() {", "  return (function() {")
+		.replace("marked.use({", "return { formatReadLineRange, getTreeNodeDisplayHtml, renderEntry }; marked.use({");
+	return runInNewContext(instrumentedScript, {
+		atob,
+		TextDecoder,
+		URLSearchParams,
+		document: { getElementById: () => ({ textContent: sessionData }), querySelector: () => null },
+		window: { location: { search: "" } },
+	});
 }
 
 // #9887
 describe("read line range display", () => {
 	let tempDir: string;
+	let packageDir: string | undefined;
 	const cases: [unknown, unknown, string][] = [
 		[25, 13, ":25-37"],
 		["25", "13", ":25-37"],
@@ -58,13 +85,24 @@ describe("read line range display", () => {
 		[25, "Infinity", ""],
 	];
 
-	beforeAll(() => {
+	beforeAll(async () => {
 		initTheme("dark");
 		tempDir = mkdtempSync(join(tmpdir(), "pi-read-range-"));
+		try {
+			packageDir = await stageGeneratedViewer();
+			vi.stubEnv("PI_PACKAGE_DIR", packageDir);
+		} catch (error) {
+			vi.unstubAllEnvs();
+			if (packageDir) rmSync(packageDir, { recursive: true, force: true });
+			rmSync(tempDir, { recursive: true, force: true });
+			throw error;
+		}
 	});
 
 	afterAll(() => {
+		vi.unstubAllEnvs();
 		rmSync(tempDir, { recursive: true, force: true });
+		if (packageDir) rmSync(packageDir, { recursive: true, force: true });
 	});
 
 	it("formats raw read arguments", () => {

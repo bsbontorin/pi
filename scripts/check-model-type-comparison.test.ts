@@ -6,8 +6,8 @@ import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-const checker =
-	process.env.MODEL_TYPE_CHECKER ?? fileURLToPath(new URL("./check-model-type-comparison.ts", import.meta.url));
+const checker = fileURLToPath(new URL("./check.ts", import.meta.url));
+const checkerArgs = ["--model-type-comparisons"];
 
 test("detects comparisons in tracked and untracked candidates without scanning ignored, deleted or excluded files", () => {
 	const root = mkdtempSync(join(tmpdir(), "pi model type "));
@@ -30,7 +30,7 @@ test("detects comparisons in tracked and untracked candidates without scanning i
 		put("packages/ai/test/test-sessions.ts", "model.type === 'chat'\n");
 		put("outside.ts", "model.type === 'chat'\n");
 		put("packages/ai/src/safe.ts", "model.type === 'embedding'\nisModelType(model, 'chat')\n");
-		const result = spawnSync(process.execPath, [checker], { cwd: root, encoding: "utf8" });
+		const result = spawnSync(process.execPath, [checker, ...checkerArgs], { cwd: root, encoding: "utf8" });
 		assert.equal(result.status, 1, result.stderr);
 		for (const expected of ["tracked.ts:1:", "tracked.ts:2:", "path with spaces.ts:1:", "path with spaces.ts:2:"]) {
 			assert.ok(result.stderr.includes(expected), result.stderr);
@@ -49,12 +49,12 @@ test("detects comparisons in tracked and untracked candidates without scanning i
 test("succeeds for a clean candidate set and fails outside a Git repository", () => {
 	const root = mkdtempSync(join(tmpdir(), "pi model type "));
 	try {
-		let result = spawnSync(process.execPath, [checker], { cwd: root, encoding: "utf8" });
+		let result = spawnSync(process.execPath, [checker, ...checkerArgs], { cwd: root, encoding: "utf8" });
 		assert.notEqual(result.status, 0);
 		execFileSync("git", ["init", "-q"], { cwd: root });
 		mkdirSync(join(root, "packages/ai/src"), { recursive: true });
 		writeFileSync(join(root, "packages/ai/src/safe.ts"), "isModelType(model, 'chat')\n");
-		result = spawnSync(process.execPath, [checker], { cwd: root, encoding: "utf8" });
+		result = spawnSync(process.execPath, [checker, ...checkerArgs], { cwd: root, encoding: "utf8" });
 		assert.equal(result.status, 0, result.stderr);
 		assert.equal(result.stderr, "");
 	} finally {

@@ -1,5 +1,5 @@
 import type { ImageContent, ModelImageResizeOptions, TextContent } from "@earendil-works/pi-ai";
-import { processImage } from "./image-process.ts";
+import { processImage } from "./image-convert.ts";
 
 export type ToolResultContent = TextContent | ImageContent;
 

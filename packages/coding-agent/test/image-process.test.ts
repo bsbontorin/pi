@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { processImage } from "../src/utils/image-process.ts";
+import { processImage } from "../src/utils/image-convert.ts";
 import { detectSupportedImageMimeType } from "../src/utils/mime.ts";
 
 function createTinyBmp1x1Red24bpp(): Buffer {

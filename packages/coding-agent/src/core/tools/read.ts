@@ -3,7 +3,7 @@ import { constants } from "fs";
 import { access as fsAccess, open as fsOpen, readFile as fsReadFile } from "fs/promises";
 import { type Static, Type } from "typebox";
 import { TextDecoder } from "util";
-import { processImage } from "../../utils/image-process.ts";
+import { processImage } from "../../utils/image-convert.ts";
 import { detectSupportedImageMimeTypeFromFile } from "../../utils/mime.ts";
 import type { ExtensionContext, ToolDefinition } from "../extensions/types.ts";
 import { findFile, readCandidates } from "./path-utils.ts";

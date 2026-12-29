@@ -42,7 +42,7 @@ vi.mock("../src/utils/shell.js", async (importOriginal) => {
 	return { ...actual, killTrackedDetachedChildren: vi.fn(actual.killTrackedDetachedChildren) };
 });
 
-vi.mock("../src/modes/rpc/jsonl.js", () => ({
+vi.mock("../src/modes/rpc/rpc-types.js", () => ({
 	attachJsonlLineReader: vi.fn((_stream: NodeJS.ReadableStream, onLine: (line: string) => void) => {
 		rpcIo.lineHandler = onLine;
 		return () => {};

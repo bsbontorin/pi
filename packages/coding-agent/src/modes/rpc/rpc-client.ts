@@ -12,8 +12,14 @@ import type { BashResult } from "../../core/bash-executor.ts";
 import type { CompactionResult } from "../../core/compaction/index.ts";
 import type { SessionEntry, SessionTreeNode } from "../../core/session-manager.ts";
 import type { JsonAgentSessionEvent } from "../json-event.ts";
-import { attachJsonlLineReader, serializeJsonLine } from "./jsonl.ts";
-import type { RpcCommand, RpcResponse, RpcSessionState, RpcSlashCommand } from "./rpc-types.ts";
+import {
+	attachJsonlLineReader,
+	type RpcCommand,
+	type RpcResponse,
+	type RpcSessionState,
+	type RpcSlashCommand,
+	serializeJsonLine,
+} from "./rpc-types.ts";
 
 // ============================================================================
 // Types

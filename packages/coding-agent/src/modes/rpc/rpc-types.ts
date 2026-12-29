@@ -5,6 +5,8 @@
  * Responses and events are emitted as JSON lines on stdout.
  */
 
+import type { Readable } from "node:stream";
+import { StringDecoder } from "node:string_decoder";
 import type { AgentMessage, ThinkingLevel } from "@earendil-works/pi-agent-core";
 import type { ImageContent, Model } from "@earendil-works/pi-ai";
 import type { PromptDisposition, QueuedInputDisposition, SessionStats } from "../../core/agent-session.ts";
@@ -301,3 +303,36 @@ export type RpcExtensionUIResponse =
 // ============================================================================
 
 export type RpcCommandType = RpcCommand["type"];
+
+// Strict LF-delimited JSONL framing.
+export function serializeJsonLine(value: unknown): string {
+	return `${JSON.stringify(value)}\n`;
+}
+
+export function attachJsonlLineReader(stream: Readable, onLine: (line: string) => void): () => void {
+	const decoder = new StringDecoder("utf8");
+	let buffer = "";
+	const emitLine = (line: string) => onLine(line.endsWith("\r") ? line.slice(0, -1) : line);
+	const onData = (chunk: string | Buffer) => {
+		const text = typeof chunk === "string" ? chunk : decoder.write(chunk);
+		let start = 0;
+		for (let newlineIndex = text.indexOf("\n"); newlineIndex !== -1; newlineIndex = text.indexOf("\n", start)) {
+			const line = buffer + text.slice(start, newlineIndex);
+			buffer = "";
+			start = newlineIndex + 1;
+			emitLine(line);
+		}
+		buffer += text.slice(start);
+	};
+	const onEnd = () => {
+		const line = buffer + decoder.end();
+		buffer = "";
+		if (line.length > 0) emitLine(line);
+	};
+	stream.on("data", onData);
+	stream.on("end", onEnd);
+	return () => {
+		stream.off("data", onData);
+		stream.off("end", onEnd);
+	};
+}

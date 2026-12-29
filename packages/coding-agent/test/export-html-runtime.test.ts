@@ -1,7 +1,18 @@
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+	accessSync,
+	chmodSync,
+	constants,
+	copyFileSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	statSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { exportFromFile } from "../src/core/export-html/index.ts";
@@ -18,11 +29,88 @@ const assetPaths = [
 ];
 const generatedMarker = "/* pi-export-html-viewer-output:v1 */";
 
+function sanitizePath(path: string): string {
+	const relativePath = relative(process.cwd(), path);
+	if (relativePath && !relativePath.startsWith("..") && !isAbsolute(relativePath)) return relativePath;
+	return `<outside-cwd>/${basename(path)}`;
+}
+
+function errorCode(error: unknown): string {
+	if (error && typeof error === "object" && "code" in error && typeof error.code === "string") return error.code;
+	return "unknown";
+}
+
+function metadata(path: string): string {
+	try {
+		const stat = statSync(path);
+		return `mode=${(stat.mode & 0o7777).toString(8).padStart(4, "0")} uid=${stat.uid} gid=${stat.gid}`;
+	} catch (error) {
+		return `stat=error:${errorCode(error)}`;
+	}
+}
+
+function accessResult(path: string, mode: number): string {
+	try {
+		accessSync(path, mode);
+		return "access=ok";
+	} catch (error) {
+		return `access=denied errno=${errorCode(error)}`;
+	}
+}
+
+function pathReport(label: string, path: string, mode: number): string {
+	return `${label}=${sanitizePath(path)} ${metadata(path)} ${accessResult(path, mode)}`;
+}
+
+function parentReports(path: string): string[] {
+	const reports: string[] = [];
+	let current = dirname(path);
+	for (;;) {
+		reports.push(pathReport("parent", current, constants.W_OK | constants.X_OK));
+		try {
+			statSync(current);
+			return reports;
+		} catch {
+			const next = dirname(current);
+			if (next === current) return reports;
+			current = next;
+		}
+	}
+}
+
+function reportCopyPermissionFailure(sourcePath: string, targetPath: string, error: unknown): void {
+	console.error(
+		[
+			"[export-html-runtime]",
+			"operation=copyFileSync",
+			`errno=${errorCode(error)}`,
+			pathReport("source", sourcePath, constants.R_OK),
+			pathReport("destination", targetPath, constants.W_OK),
+			...parentReports(targetPath),
+		].join(" "),
+	);
+}
+
+function copyAsset(sourcePath: string, targetPath: string): void {
+	try {
+		copyFileSync(sourcePath, targetPath);
+	} catch (error) {
+		if (errorCode(error) === "EACCES") {
+			try {
+				reportCopyPermissionFailure(sourcePath, targetPath, error);
+			} catch {
+				// Diagnostics must never replace the original copy error.
+			}
+		}
+		throw error;
+	}
+}
+
 function copyAssets(targetDir: string, sourceDir: string): void {
 	for (const assetPath of assetPaths) {
 		const targetPath = join(targetDir, assetPath);
 		mkdirSync(join(targetPath, ".."), { recursive: true });
-		copyFileSync(join(sourceDir, assetPath), targetPath);
+		copyAsset(join(sourceDir, assetPath), targetPath);
 	}
 }
 
@@ -76,6 +164,44 @@ describe("HTML export runtime template selection", () => {
 
 	afterAll(() => {
 		rmSync(tempDir, { recursive: true, force: true });
+	});
+
+	it("reports sanitized permission evidence and preserves the original EACCES", ({ skip }) => {
+		const sourcePath = join(tempDir, "permission-source.txt");
+		const deniedDir = join(tempDir, "permission-denied");
+		const targetPath = join(deniedDir, "template.html");
+		writeFileSync(sourcePath, "sensitive source content");
+		mkdirSync(deniedDir, { recursive: true });
+		chmodSync(deniedDir, 0o555);
+		const errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+		try {
+			let caught: unknown;
+			try {
+				copyAsset(sourcePath, targetPath);
+			} catch (error) {
+				caught = error;
+			}
+
+			if (caught === undefined) {
+				skip("copyFileSync wrote to mode 0555; rerun without DAC_OVERRIDE/DAC_READ_SEARCH");
+				return;
+			}
+
+			expect(caught).toMatchObject({ code: "EACCES" });
+			expect(caught).toBeInstanceOf(Error);
+			expect((caught as Error).stack).toContain("copyAsset");
+			const report = errorSpy.mock.calls.map(([message]) => String(message)).join("\n");
+			expect(report).toContain("operation=copyFileSync errno=EACCES");
+			expect(report).toContain("source=");
+			expect(report).toContain("destination=");
+			expect(report).toContain("parent=");
+			expect(report).toMatch(/mode=0555 uid=\d+ gid=\d+/);
+			expect(report).not.toContain("sensitive source content");
+		} finally {
+			chmodSync(deniedDir, 0o755);
+			errorSpy.mockRestore();
+		}
 	});
 
 	it("builds template.ts in source without consulting a legacy template.js", async () => {

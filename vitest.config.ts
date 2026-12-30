@@ -1,7 +1,10 @@
 import { availableParallelism } from "node:os";
 import { relative } from "node:path";
 import { BaseSequencer, type TestSpecification } from "vitest/node";
+import type { AliasOptions } from "vite";
 import { defineConfig } from "vitest/config";
+import { fileURLToPath } from "node:url";
+import { workspaceSourcePaths } from "./vitest.base.ts";
 
 /** Run longer test files first so workers finish at roughly the same time. */
 class LongestFirst extends BaseSequencer {
@@ -24,6 +27,22 @@ class LongestFirst extends BaseSequencer {
 	}
 }
 
+const packageTest = (root: string, name: string, aliases: AliasOptions = [], testTimeout?: number) =>
+	defineConfig({
+		root,
+		test: {
+			name,
+			globals: true,
+			environment: "node",
+			...(testTimeout === undefined ? {} : { testTimeout }),
+			reporters: process.env.GITHUB_ACTIONS ? ["dot", "github-actions"] : ["dot"],
+		},
+		resolve: { conditions: ["source"], alias: aliases },
+		ssr: { resolve: { conditions: ["source"] } },
+	});
+
+const packageRoot = (name: string) => fileURLToPath(new URL(`./packages/${name}/`, import.meta.url));
+
 export default defineConfig({
 	test: {
 		sequence: { sequencer: LongestFirst },
@@ -33,14 +52,21 @@ export default defineConfig({
 		silent: "passed-only",
 		maxWorkers: Math.max(2, Math.round(availableParallelism() * 0.75)),
 		projects: [
-			"packages/agent",
-			"packages/ai",
-			"packages/codemode",
-			"packages/coding-agent",
-			"packages/coding-agent/vitest.isolated.config.ts",
-			"packages/mcp",
-			"packages/schema",
-			"packages/telemetry",
+			packageTest(packageRoot("agent"), "@earendil-works/pi-agent-core", [
+				{ find: /^@earendil-works\/pi-telemetry$/, replacement: workspaceSourcePaths.telemetryIndex },
+				{ find: /^@earendil-works\/pi-agent-core$/, replacement: workspaceSourcePaths.agentIndex },
+				{ find: /^@earendil-works\/pi-ai$/, replacement: workspaceSourcePaths.aiIndex },
+				{ find: /^@earendil-works\/pi-ai\/compat$/, replacement: workspaceSourcePaths.aiCompat },
+			], 30000),
+			packageTest(packageRoot("ai"), "@earendil-works/pi-ai", [
+				{ find: /^@earendil-works\/pi-telemetry$/, replacement: workspaceSourcePaths.telemetryIndex },
+			], 30000),
+			packageTest(packageRoot("codemode"), "@earendil-works/pi-codemode"),
+			packageRoot("coding-agent"),
+			fileURLToPath(new URL("./packages/coding-agent/vitest.isolated.config.ts", import.meta.url)),
+			packageTest(packageRoot("mcp"), "@earendil-works/pi-mcp"),
+			packageTest(packageRoot("schema"), "@earendil-works/pi-schema"),
+			packageTest(packageRoot("telemetry"), "@earendil-works/pi-telemetry"),
 		],
 	},
 });

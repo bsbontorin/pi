@@ -37,7 +37,7 @@
 	"scripts": {
 		"clean": "node ../../scripts/package-files.ts clean dist",
 		"build": "tsc -p tsconfig.build.json",
-		"test": "vitest --run"
+		"test": "vitest --run --config ../../vitest.config.ts --project @earendil-works/pi-mcp"
 	},
 	"keywords": [
 		"mcp",

@@ -17,7 +17,7 @@ export interface LoginTerminal extends AuthOutput {
 	openUrl(url: string): void;
 }
 
-/** Terminal I/O on stdin and stdout. `onInterrupt` runs on Ctrl+C or EOF in a question, or Ctrl+C in a secret. */
+/** Terminal I/O on stdin and stdout. `onInterrupt` runs on Ctrl+C, EOF, or close; caller aborts do not invoke it. */
 export function createProcessLoginTerminal(onInterrupt: () => void): LoginTerminal {
 	return {
 		interactive: process.stdin.isTTY === true && process.stdout.isTTY === true,
@@ -31,35 +31,92 @@ export function createProcessLoginTerminal(onInterrupt: () => void): LoginTermin
 
 function readSecret(message: string, signal: AbortSignal, onInterrupt: () => void): Promise<string> {
 	const stdin = process.stdin;
+	const initialRaw = stdin.isRaw;
+	const initialFlowing = stdin.readableFlowing;
 	return new Promise((resolve, reject) => {
 		if (signal.aborted) {
 			reject(new Error("Login cancelled"));
 			return;
 		}
+
 		let value = "";
-		const finish = () => {
-			stdin.off("data", onData);
-			signal.removeEventListener("abort", onAbort);
-			stdin.setRawMode(false);
-			stdin.pause();
-			process.stdout.write("\n");
+		let settled = false;
+		let interrupting = false;
+		let listenersRegistered = false;
+
+		const tryCleanup = (): unknown => {
+			let firstError: unknown;
+			const attempt = (operation: () => void) => {
+				try {
+					operation();
+				} catch (error: unknown) {
+					firstError ??= error;
+				}
+			};
+
+			if (listenersRegistered) {
+				attempt(() => stdin.off("data", onData));
+				attempt(() => stdin.off("end", onEnd));
+				attempt(() => stdin.off("close", onClose));
+				attempt(() => stdin.off("error", onError));
+				attempt(() => signal.removeEventListener("abort", onAbort));
+				listenersRegistered = false;
+			}
+			attempt(() => {
+				if (stdin.isRaw !== initialRaw) stdin.setRawMode(initialRaw);
+			});
+			attempt(() => {
+				if (initialFlowing === true) {
+					stdin.resume();
+				} else {
+					// Node exposes no public API to restore readableFlowing === null after entering flowing mode.
+					stdin.pause();
+				}
+			});
+			attempt(() => process.stdout.write("\n"));
+			return firstError;
 		};
-		const onAbort = () => {
-			finish();
-			reject(new Error("Login cancelled"));
+
+		const settleSuccess = () => {
+			if (settled || interrupting) return;
+			settled = true;
+			const cleanupError = tryCleanup();
+			if (cleanupError) reject(cleanupError);
+			else resolve(value);
 		};
+		const settleFailure = (error: unknown, force = false) => {
+			if (settled || (interrupting && !force)) return;
+			settled = true;
+			tryCleanup();
+			reject(error);
+		};
+		const onAbort = () => settleFailure(new Error("Login cancelled"));
+		const interrupt = () => {
+			if (settled || interrupting) return;
+			// Mark finalization before calling user code: onInterrupt may synchronously emit stdin events.
+			interrupting = true;
+			let interruptError: unknown;
+			try {
+				onInterrupt();
+			} catch (error: unknown) {
+				interruptError = error;
+			}
+			settleFailure(interruptError ?? new Error("Login cancelled"), true);
+		};
+		const onEnd = interrupt;
+		const onClose = interrupt;
+		const onError = (error: unknown) => settleFailure(error);
 		const onData = (data: Buffer) => {
 			const chunk = data.toString("utf8");
 			// Ignore escape sequences such as arrow keys.
 			if (chunk.startsWith("\u001b")) return;
 			for (const char of chunk) {
 				if (char === "\r" || char === "\n") {
-					finish();
-					resolve(value);
+					settleSuccess();
 					return;
 				}
-				if (char === "\u0003") {
-					onInterrupt();
+				if (char === "\u0003" || char === "\u0004") {
+					interrupt();
 					return;
 				}
 				if (char === "\u007f" || char === "\b") {
@@ -69,10 +126,26 @@ function readSecret(message: string, signal: AbortSignal, onInterrupt: () => voi
 				}
 			}
 		};
-		process.stdout.write(message);
-		stdin.setRawMode(true);
-		stdin.resume();
-		stdin.on("data", onData);
-		signal.addEventListener("abort", onAbort, { once: true });
+
+		try {
+			listenersRegistered = true;
+			stdin.on("data", onData);
+			stdin.on("end", onEnd);
+			stdin.on("close", onClose);
+			stdin.on("error", onError);
+			signal.addEventListener("abort", onAbort, { once: true });
+			if (signal.aborted) {
+				onAbort();
+				return;
+			}
+			process.stdout.write(message);
+			if (settled) return;
+			if (!initialRaw) stdin.setRawMode(true);
+			if (settled) return;
+			stdin.resume();
+			if (signal.aborted) onAbort();
+		} catch (error: unknown) {
+			settleFailure(error);
+		}
 	});
 }

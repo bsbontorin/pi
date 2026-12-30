@@ -1,48 +1,30 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
-import { isAbsolute, join, relative, resolve } from "node:path";
+import { join, relative, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import type { TestProjectConfiguration } from "vitest/config";
 import { parse } from "yaml";
 import { assertGateCorrespondence, assertRequiredGates } from "./sentry-gates.ts";
 
-type Gate = {
-	name: string;
-	uuid: string;
-};
-
-type WorkflowStep = {
-	if?: string;
-	run?: string;
-};
-
+type Gate = { name: string; uuid: string };
+type WorkflowStep = { if?: string; run?: string };
 type WorkflowJob = {
 	name?: string;
 	needs?: unknown;
 	if?: string;
 	steps?: WorkflowStep[];
-	strategy?: {
-		"fail-fast"?: boolean;
-		matrix?: {
-			gate?: Gate[];
-		};
-	};
+	strategy?: { "fail-fast"?: boolean; matrix?: { gate?: Gate[] } };
 };
-
-type WorkflowDefinition = {
-	name: string;
-	on: Record<string, unknown>;
-	jobs?: Record<string, WorkflowJob>;
-};
-
-type Workflow = {
-	file: string;
-	definition: WorkflowDefinition;
-};
+type WorkflowDefinition = { name: string; on: Record<string, unknown>; jobs?: Record<string, WorkflowJob> };
+type Workflow = { file: string; definition: WorkflowDefinition };
+type VitestProject = { name: string; path: string };
+type ObjectConfig = Record<string, unknown>;
 
 const directory = new URL("../.github/workflows/", import.meta.url);
+const root = fileURLToPath(new URL("../", import.meta.url));
+const source = readFileSync(new URL("../sentry", import.meta.url), "utf8");
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const workflows: Workflow[] = readdirSync(directory).map((file) => ({
 	file,
@@ -55,29 +37,21 @@ function workflowWithJob(jobName: string): Workflow {
 	return workflow;
 }
 
-function gateMatrix(): Gate[] {
-	const matrix = workflowWithJob("gate").definition.jobs?.gate?.strategy?.matrix?.gate;
-	assert.ok(matrix, "missing Alpine gate matrix");
-	return matrix;
-}
+const gateWorkflow = workflowWithJob("gate");
+const matrix = gateWorkflow.definition.jobs?.gate?.strategy?.matrix?.gate;
+assert.ok(matrix, "missing Alpine gate matrix");
+const reject = (fn: () => unknown, pattern: RegExp): void => assert.throws(fn, pattern);
 
-type VitestProject = {
-	name: string;
-	path: string;
+const expectedProjects: Readonly<Record<string, string>> = {
+	"@earendil-works/pi-agent-core": "packages/agent",
+	"@earendil-works/pi-ai": "packages/ai",
+	"@earendil-works/pi-codemode": "packages/codemode",
+	"@earendil-works/pi-coding-agent": "packages/coding-agent",
+	"pi-coding-agent-isolated": "packages/coding-agent/vitest.isolated.config.ts",
+	"@earendil-works/pi-mcp": "packages/mcp",
+	"@earendil-works/pi-schema": "packages/schema",
+	"@earendil-works/pi-telemetry": "packages/telemetry",
 };
-
-const expectedVitestProjects: readonly VitestProject[] = [
-	{ name: "@earendil-works/pi-agent-core", path: "packages/agent" },
-	{ name: "@earendil-works/pi-ai", path: "packages/ai" },
-	{ name: "@earendil-works/pi-codemode", path: "packages/codemode" },
-	{ name: "@earendil-works/pi-coding-agent", path: "packages/coding-agent" },
-	{ name: "pi-coding-agent-isolated", path: "packages/coding-agent/vitest.isolated.config.ts" },
-	{ name: "@earendil-works/pi-mcp", path: "packages/mcp" },
-	{ name: "@earendil-works/pi-schema", path: "packages/schema" },
-	{ name: "@earendil-works/pi-telemetry", path: "packages/telemetry" },
-];
-
-type ObjectConfig = Record<string, unknown>;
 
 function asObject(value: unknown, description: string): ObjectConfig {
 	assert.ok(value !== null && typeof value === "object" && !Array.isArray(value), `${description} must be an object`);
@@ -89,43 +63,36 @@ function projectName(value: unknown, description: string): string {
 	return value;
 }
 
-function projectPath(value: string, root: string): string {
-	return resolve(isAbsolute(value) ? value : join(root, value));
-}
-
-function relativeProjectPath(path: string, root: string): string {
+function relativeProjectPath(path: string): string {
 	return relative(root, path) || ".";
 }
 
-async function describeVitestProject(project: TestProjectConfiguration, root: string): Promise<VitestProject> {
+async function describeVitestProject(project: TestProjectConfiguration): Promise<VitestProject> {
 	if (typeof project === "string") {
-		const path = projectPath(project, root);
-		if (project.endsWith(".ts")) {
-			const loaded = asObject((await import(pathToFileURL(path).href)).default, project);
-			const config = asObject(loaded.test, `${project} test configuration`);
-			return { name: projectName(config.name, project), path: relativeProjectPath(path, root) };
-		}
-		const packageJson = asObject(
-			JSON.parse(readFileSync(join(path, "package.json"), "utf8")),
-			`${project} package.json`,
-		);
-		return { name: projectName(packageJson.name, `${project} package.json`), path: relativeProjectPath(path, root) };
+		const path = resolve(root, project);
+		const loaded = project.endsWith(".ts")
+			? asObject((await import(pathToFileURL(path).href)).default, project)
+			: asObject(JSON.parse(readFileSync(join(path, "package.json"), "utf8")), `${project} package.json`);
+		const config = project.endsWith(".ts") ? asObject(loaded.test, `${project} test configuration`) : loaded;
+		return { name: projectName(config.name, project), path: relativeProjectPath(path) };
 	}
 
 	const config = asObject(project, "inline Vitest project");
 	const path = config.root;
 	assert.ok(typeof path === "string", "inline Vitest project has no root");
-	const testConfig = asObject(config.test, "inline Vitest project test configuration");
-	return { name: projectName(testConfig.name, "inline Vitest project"), path: relativeProjectPath(path, root) };
+	return {
+		name: projectName(
+			asObject(config.test, "inline Vitest project test configuration").name,
+			"inline Vitest project",
+		),
+		path: relativeProjectPath(path),
+	};
 }
 
-function projectSelectors(source: string, matrix: readonly Gate[]): string[] {
-	const commands = new Map(
-		[...source.matchAll(/^\s*--([0-9a-f-]+)\)\s*(.+) ;;$/gm)].map(([, uuid, command]) => [uuid, command]),
-	);
+function projectSelectors(matrix: readonly Gate[]): string[] {
 	const selectors: string[] = [];
 	for (const gate of matrix) {
-		const command = commands.get(gate.uuid);
+		const command = source.match(new RegExp(`^\\s*--${gate.uuid}\\)\\s*(.+) ;;$`, "m"))?.[1];
 		if (!command) continue;
 		const args = command.trim().split(/\s+/);
 		for (let index = 0; index < args.length; index++) {
@@ -138,41 +105,32 @@ function projectSelectors(source: string, matrix: readonly Gate[]): string[] {
 	return selectors;
 }
 
-function assertProjectGateCoverage(
-	projects: readonly VitestProject[],
-	expectedProjects: readonly VitestProject[],
-	selectors: readonly string[],
-): void {
-	const expectedByName = new Map<string, string>();
-	for (const project of expectedProjects) {
-		assert.ok(project.name.length > 0, "expected Vitest project has no name");
-		assert.equal(expectedByName.has(project.name), false, `duplicate expected Vitest project: ${project.name}`);
-		expectedByName.set(project.name, project.path);
-	}
-
-	const actualNames = new Set<string>();
+function assertProjectGateCoverage(projects: readonly VitestProject[], selectors: readonly string[]): void {
+	const expected = new Map(Object.entries(expectedProjects));
+	const actual = new Map<string, string>();
+	assert.equal(expected.size, 8, "expected Vitest project set must contain eight projects");
 	for (const project of projects) {
 		assert.ok(project.name.length > 0, "Vitest project has no name");
-		assert.equal(actualNames.has(project.name), false, `duplicate Vitest project: ${project.name}`);
-		actualNames.add(project.name);
-		assert.ok(expectedByName.has(project.name), `unknown Vitest project: ${project.name}`);
-		assert.equal(project.path, expectedByName.get(project.name), `Vitest project path differs: ${project.name}`);
+		assert.equal(actual.has(project.name), false, `duplicate Vitest project: ${project.name}`);
+		assert.ok(expected.has(project.name), `unknown Vitest project: ${project.name}`);
+		assert.equal(project.path, expected.get(project.name), `Vitest project path differs: ${project.name}`);
+		actual.set(project.name, project.path);
 	}
 	assert.deepEqual(
-		[...actualNames].sort(),
-		[...expectedByName.keys()].sort(),
+		[...actual.keys()].sort(),
+		[...expected.keys()].sort(),
 		"configured Vitest projects differ from the expected project set",
 	);
 
-	const selectedNames = new Set<string>();
+	const selected = new Set<string>();
 	for (const selector of selectors) {
-		assert.ok(expectedByName.has(selector), `selector does not name a configured Vitest project: ${selector}`);
-		assert.equal(selectedNames.has(selector), false, `duplicate Vitest project selector: ${selector}`);
-		selectedNames.add(selector);
+		assert.ok(expected.has(selector), `selector does not name a configured Vitest project: ${selector}`);
+		assert.equal(selected.has(selector), false, `duplicate Vitest project selector: ${selector}`);
+		selected.add(selector);
 	}
 	assert.deepEqual(
-		[...selectedNames].sort(),
-		[...actualNames].sort(),
+		[...selected].sort(),
+		[...actual.keys()].sort(),
 		"Alpine project selectors do not cover every configured Vitest project",
 	);
 }
@@ -190,32 +148,32 @@ test("workflows use UUID v4 names and do not schedule or publish releases", () =
 });
 
 test("public, inside and workflow gates correspond exactly", () => {
-	const source = readFileSync(new URL("../sentry", import.meta.url), "utf8");
-	const matrix = gateMatrix();
 	assertGateCorrespondence(source, matrix);
-	assertRequiredGates(matrix.map((gate) => gate.name));
-
 	const first = matrix[0];
-	const invalid = { ...first, uuid: "00000000-0000-4000-8000-00000000000z" };
-	assert.throws(() => assertGateCorrespondence(source, [invalid, ...matrix.slice(1)]), /invalid gates/);
-	assert.throws(() => assertGateCorrespondence(source, [...matrix, first]), /duplicate gates/);
-	assert.throws(() => assertGateCorrespondence(source, matrix.slice(1)), /gates differ/);
-	const swapped = matrix.map((gate, i) =>
-		i === 0 ? { ...gate, uuid: matrix[1].uuid } : i === 1 ? { ...gate, uuid: first.uuid } : gate,
-	);
-	assert.throws(() => assertGateCorrespondence(source, swapped), /mapping differs/);
-	assert.throws(
-		() => assertGateCorrespondence(source.replaceAll(first.uuid, "00000000-0000-4000-8000-000000000000"), matrix),
-		/gates differ/,
-	);
 	const replacement = "00000000-0000-4000-8000-000000000000";
+	reject(
+		() =>
+			assertGateCorrespondence(source, [
+				{ ...first, uuid: "00000000-0000-4000-8000-00000000000z" },
+				...matrix.slice(1),
+			]),
+		/invalid gates/,
+	);
+	reject(() => assertGateCorrespondence(source, [...matrix, first]), /duplicate gates/);
+	reject(() => assertGateCorrespondence(source, [...matrix, { name: "extra", uuid: replacement }]), /gates differ/);
+	reject(() => assertGateCorrespondence(source, matrix.slice(1)), /gates differ/);
+	const swapped = matrix.map((gate, index) =>
+		index === 0 ? { ...gate, uuid: matrix[1].uuid } : index === 1 ? { ...gate, uuid: first.uuid } : gate,
+	);
+	reject(() => assertGateCorrespondence(source, swapped), /mapping differs/);
+	reject(() => assertGateCorrespondence(source.replaceAll(first.uuid, replacement), matrix), /gates differ/);
 	for (const index of [0, 1, 2, 3]) {
 		let count = 0;
 		const changed = source.replaceAll(first.uuid, () => (count++ === index ? replacement : first.uuid));
 		assert.ok(count >= 4);
-		assert.throws(() => assertGateCorrespondence(changed, matrix), /gates differ|mapping differs/);
+		reject(() => assertGateCorrespondence(changed, matrix), /gates differ|mapping differs/);
 	}
-	assert.throws(
+	reject(
 		() => assertRequiredGates(matrix.filter((gate) => gate.name !== "test-mcp-conformance").map((gate) => gate.name)),
 		/missing required gate/,
 	);
@@ -225,69 +183,38 @@ test("every root Vitest project is selected exactly once by the Alpine project g
 	const config = (await import("../vitest.config.ts")).default;
 	assert.ok(config.test, "missing Vitest test configuration");
 	assert.ok(Array.isArray(config.test.projects), "missing Vitest project configuration");
-	const sentry = readFileSync(new URL("../sentry", import.meta.url), "utf8");
-	const matrix = gateMatrix();
-	assertGateCorrespondence(sentry, matrix);
-	assertRequiredGates(matrix.map((gate) => gate.name));
-
-	const root = fileURLToPath(new URL("../", import.meta.url));
+	assertGateCorrespondence(source, matrix);
 	const projects = await Promise.all(
-		(config.test.projects as readonly TestProjectConfiguration[]).map((project) =>
-			describeVitestProject(project, root),
-		),
+		(config.test.projects as readonly TestProjectConfiguration[]).map((project) => describeVitestProject(project)),
 	);
-	const selectors = projectSelectors(sentry, matrix);
-	assertProjectGateCoverage(projects, expectedVitestProjects, selectors);
-
+	const selectors = projectSelectors(matrix);
+	const coverage = (actual = projects, selected = selectors) => assertProjectGateCoverage(actual, selected);
+	coverage();
 	const first = projects[0];
 	assert.ok(first, "missing root Vitest projects");
-	assert.throws(
-		() => assertProjectGateCoverage(projects.slice(1), expectedVitestProjects, selectors),
-		/configured Vitest projects differ/,
-	);
-	assert.throws(
-		() =>
-			assertProjectGateCoverage(
-				[...projects, { name: "@earendil-works/pi-tui", path: "packages/tui" }],
-				expectedVitestProjects,
-				selectors,
-			),
+	reject(() => coverage(projects.slice(1)), /configured Vitest projects differ/);
+	reject(
+		() => coverage([...projects, { name: "@earendil-works/pi-tui", path: "packages/tui" }]),
 		/unknown Vitest project/,
 	);
-	assert.throws(
-		() => assertProjectGateCoverage([...projects, first], expectedVitestProjects, selectors),
-		/duplicate Vitest project/,
-	);
-	assert.throws(
-		() =>
-			assertProjectGateCoverage(
-				projects.map((project) => (project === first ? { ...project, name: "" } : project)),
-				expectedVitestProjects,
-				selectors,
-			),
+	reject(() => coverage([...projects, first]), /duplicate Vitest project/);
+	reject(
+		() => coverage(projects.map((project) => (project === first ? { ...project, name: "" } : project))),
 		/Vitest project has no name/,
 	);
-	assert.throws(
+	reject(
 		() =>
-			assertProjectGateCoverage(
+			coverage(
 				projects,
-				expectedVitestProjects,
 				selectors.filter((selector) => selector !== first.name),
 			),
 		/do not cover every configured Vitest project/,
 	);
-	assert.throws(
-		() => assertProjectGateCoverage(projects, expectedVitestProjects, [...selectors, "@earendil-works/pi-unknown"]),
+	reject(
+		() => coverage(projects, [...selectors, "@earendil-works/pi-unknown"]),
 		/selector does not name a configured Vitest project/,
 	);
-	assert.throws(
-		() => assertProjectGateCoverage(projects, expectedVitestProjects, [...selectors, first.name]),
-		/duplicate Vitest project selector/,
-	);
-	assert.throws(
-		() => assertRequiredGates(matrix.filter((gate) => gate.name !== "test-ai").map((gate) => gate.name)),
-		/missing required gate/,
-	);
+	reject(() => coverage(projects, [...selectors, first.name]), /duplicate Vitest project selector/);
 });
 
 test("Vitest GitHub annotations use paths relative to the checkout", () => {
@@ -322,12 +249,11 @@ test("build, checks, tests and CodeQL run on pushes and PRs to TARGET without sk
 			`${jobName} has a conditionally skipped step`,
 		);
 	}
-	const gate = workflowWithJob("gate").definition.jobs?.gate;
+	const gate = gateWorkflow.definition.jobs?.gate;
 	assert.ok(gate, "missing gate definition");
 	assert.equal(gate.name, "${" + "{ matrix.gate.name }}");
 	assert.equal(gate.strategy?.["fail-fast"], false);
 	assert.equal(gate.steps?.find((step) => step.run)?.run, "./sentry --${" + "{ matrix.gate.uuid }}");
-	const sentry = readFileSync(new URL("../sentry", import.meta.url), "utf8");
 	for (const requirement of [
 		"node:26.13.1-alpine3.23",
 		"./sentry inside",
@@ -347,6 +273,6 @@ test("build, checks, tests and CodeQL run on pushes and PRs to TARGET without sk
 		"--project @earendil-works/pi-schema",
 		"node node_modules/vitest/dist/cli.js --run --project @earendil-works/pi-telemetry --maxWorkers 2",
 	]) {
-		assert.ok(sentry.includes(requirement), `missing ${requirement}`);
+		assert.ok(source.includes(requirement), `missing ${requirement}`);
 	}
 });

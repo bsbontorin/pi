@@ -1,22 +1,16 @@
 import { spawnSync } from "node:child_process";
-import {
-	accessSync,
-	chmodSync,
-	constants,
-	copyFileSync,
-	mkdirSync,
-	mkdtempSync,
-	readFileSync,
-	rmSync,
-	statSync,
-	writeFileSync,
-} from "node:fs";
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { exportFromFile } from "../src/core/export-html/index.ts";
 import { CURRENT_SESSION_VERSION, type SessionHeader } from "../src/core/session-manager.ts";
+import {
+	copyAssetWithDiagnostic,
+	enrichPermissionErrorForTest,
+	permissionEvidenceForTest,
+} from "./fixtures/export-html-permission.ts";
 
 const sourceTemplateDir = resolve("packages/coding-agent/src/core/export-html");
 const distIndexPath = resolve("packages/coding-agent/dist/core/export-html/index.js");
@@ -29,88 +23,11 @@ const assetPaths = [
 ];
 const generatedMarker = "/* pi-export-html-viewer-output:v1 */";
 
-function sanitizePath(path: string): string {
-	const relativePath = relative(process.cwd(), path);
-	if (relativePath && !relativePath.startsWith("..") && !isAbsolute(relativePath)) return relativePath;
-	return `<outside-cwd>/${basename(path)}`;
-}
-
-function errorCode(error: unknown): string {
-	if (error && typeof error === "object" && "code" in error && typeof error.code === "string") return error.code;
-	return "unknown";
-}
-
-function metadata(path: string): string {
-	try {
-		const stat = statSync(path);
-		return `mode=${(stat.mode & 0o7777).toString(8).padStart(4, "0")} uid=${stat.uid} gid=${stat.gid}`;
-	} catch (error) {
-		return `stat=error:${errorCode(error)}`;
-	}
-}
-
-function accessResult(path: string, mode: number): string {
-	try {
-		accessSync(path, mode);
-		return "access=ok";
-	} catch (error) {
-		return `access=denied errno=${errorCode(error)}`;
-	}
-}
-
-function pathReport(label: string, path: string, mode: number): string {
-	return `${label}=${sanitizePath(path)} ${metadata(path)} ${accessResult(path, mode)}`;
-}
-
-function parentReports(path: string): string[] {
-	const reports: string[] = [];
-	let current = dirname(path);
-	for (;;) {
-		reports.push(pathReport("parent", current, constants.W_OK | constants.X_OK));
-		try {
-			statSync(current);
-			return reports;
-		} catch {
-			const next = dirname(current);
-			if (next === current) return reports;
-			current = next;
-		}
-	}
-}
-
-function reportCopyPermissionFailure(sourcePath: string, targetPath: string, error: unknown): void {
-	console.error(
-		[
-			"[export-html-runtime]",
-			"operation=copyFileSync",
-			`errno=${errorCode(error)}`,
-			pathReport("source", sourcePath, constants.R_OK),
-			pathReport("destination", targetPath, constants.W_OK),
-			...parentReports(targetPath),
-		].join(" "),
-	);
-}
-
-function copyAsset(sourcePath: string, targetPath: string): void {
-	try {
-		copyFileSync(sourcePath, targetPath);
-	} catch (error) {
-		if (errorCode(error) === "EACCES") {
-			try {
-				reportCopyPermissionFailure(sourcePath, targetPath, error);
-			} catch {
-				// Diagnostics must never replace the original copy error.
-			}
-		}
-		throw error;
-	}
-}
-
 function copyAssets(targetDir: string, sourceDir: string): void {
 	for (const assetPath of assetPaths) {
 		const targetPath = join(targetDir, assetPath);
 		mkdirSync(join(targetPath, ".."), { recursive: true });
-		copyAsset(join(sourceDir, assetPath), targetPath);
+		copyAssetWithDiagnostic(join(sourceDir, assetPath), targetPath);
 	}
 }
 
@@ -155,6 +72,25 @@ const runDistExport = (packageDir: string, sessionPath: string, outputPath: stri
 	});
 };
 
+function canReproduceEacces(): boolean {
+	const root = mkdtempSync(join(tmpdir(), "pi-export-eacces-probe-"));
+	const source = join(root, "source");
+	const denied = join(root, "denied");
+	const target = join(denied, "target");
+	writeFileSync(source, "probe");
+	mkdirSync(denied);
+	chmodSync(denied, 0o555);
+	try {
+		copyFileSync(source, target);
+		return false;
+	} catch (error) {
+		return Boolean(error && typeof error === "object" && "code" in error && error.code === "EACCES");
+	} finally {
+		chmodSync(denied, 0o755);
+		rmSync(root, { recursive: true, force: true });
+	}
+}
+
 describe("HTML export runtime template selection", () => {
 	let tempDir: string;
 
@@ -166,42 +102,186 @@ describe("HTML export runtime template selection", () => {
 		rmSync(tempDir, { recursive: true, force: true });
 	});
 
-	it("reports sanitized permission evidence and preserves the original EACCES", ({ skip }) => {
+	it("reports fixed permission evidence and preserves the original EACCES", ({ skip }) => {
+		if (!canReproduceEacces()) {
+			skip("copyFileSync can write mode 0555 in this root/DAC-bypass namespace");
+			return;
+		}
+
 		const sourcePath = join(tempDir, "permission-source.txt");
 		const deniedDir = join(tempDir, "permission-denied");
 		const targetPath = join(deniedDir, "template.html");
 		writeFileSync(sourcePath, "sensitive source content");
 		mkdirSync(deniedDir, { recursive: true });
 		chmodSync(deniedDir, 0o555);
-		const errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
-
+		const loggerSpy = vi.spyOn(console, "error").mockImplementation(() => {
+			throw new Error("logger failed");
+		});
 		try {
+			let original: unknown;
 			let caught: unknown;
 			try {
-				copyAsset(sourcePath, targetPath);
+				copyAssetWithDiagnostic(sourcePath, targetPath);
 			} catch (error) {
+				original = error;
 				caught = error;
 			}
 
-			if (caught === undefined) {
-				skip("copyFileSync wrote to mode 0555; rerun without DAC_OVERRIDE/DAC_READ_SEARCH");
-				return;
-			}
-
-			expect(caught).toMatchObject({ code: "EACCES" });
-			expect(caught).toBeInstanceOf(Error);
-			expect((caught as Error).stack).toContain("copyAsset");
-			const report = errorSpy.mock.calls.map(([message]) => String(message)).join("\n");
-			expect(report).toContain("operation=copyFileSync errno=EACCES");
-			expect(report).toContain("source=");
-			expect(report).toContain("destination=");
-			expect(report).toContain("parent=");
-			expect(report).toMatch(/mode=0555 uid=\d+ gid=\d+/);
-			expect(report).not.toContain("sensitive source content");
+			expect(caught).toBe(original);
+			expect(original).toBeInstanceOf(Error);
+			expect(original).toMatchObject({ code: "EACCES" });
+			expect((original as Error).message).toContain("operation=copyFileSync");
+			expect((original as Error).message).toContain("source mode=");
+			expect((original as Error).message).toContain("destination mode=");
+			expect((original as Error).message).toContain("source_parent mode=");
+			expect((original as Error).message).toContain("destination_parent mode=");
+			expect((original as Error).message).not.toContain("sensitive source content");
+			expect((original as Error).message).not.toContain(sourcePath);
+			expect((original as Error).message).not.toContain(targetPath);
 		} finally {
 			chmodSync(deniedDir, 0o755);
-			errorSpy.mockRestore();
+			loggerSpy.mockRestore();
 		}
+	});
+
+	it("emits fixed permission evidence in a GitHub annotation for a real failed test", ({ skip }) => {
+		if (!canReproduceEacces()) {
+			skip("copyFileSync can write mode 0555 in this root/DAC-bypass namespace");
+			return;
+		}
+
+		const fixturePath = resolve("packages/coding-agent/test/.export-html-eacces.test.ts");
+		const helperUrl = pathToFileURL(resolve("packages/coding-agent/test/fixtures/export-html-permission.ts")).href;
+		const sourceName =
+			"source\n::error file=synthetic:: https-token.example-secret C:\\Windows\\secret-control secret-value";
+		const targetName =
+			"destination\r\n::error title=synthetic:: https-token.example-other D:\\Windows\\other secret-target";
+		writeFileSync(
+			fixturePath,
+			[
+				`import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";`,
+				`import { join } from "node:path";`,
+				`import { tmpdir } from "node:os";`,
+				`import { it } from "vitest";`,
+				`import { copyAssetWithDiagnostic } from ${JSON.stringify(helperUrl)};`,
+				`it("fails with fixed EACCES evidence", () => {`,
+				`  const root = mkdtempSync(join(tmpdir(), "pi-export-eacces-fixture-"));`,
+				`  const source = join(root, ${JSON.stringify(sourceName)});`,
+				`  const denied = join(root, "denied");`,
+				`  const target = join(denied, ${JSON.stringify(targetName)});`,
+				`  writeFileSync(source, "fixture secret content");`,
+				`  mkdirSync(denied);`,
+				`  chmodSync(denied, 0o555);`,
+				`  try { copyAssetWithDiagnostic(source, target); } finally { chmodSync(denied, 0o755); rmSync(root, { recursive: true, force: true }); }`,
+				`  throw new Error("expected copyFileSync to fail with EACCES");`,
+				`});`,
+			].join("\n"),
+		);
+
+		try {
+			const result = spawnSync(
+				process.execPath,
+				[
+					resolve("node_modules/vitest/vitest.mjs"),
+					"run",
+					fixturePath,
+					"--config",
+					resolve("packages/coding-agent/vitest.config.ts"),
+				],
+				{
+					env: { ...process.env, GITHUB_ACTIONS: "true" },
+					encoding: "utf8",
+				},
+			);
+			const output = `${result.stdout}\n${result.stderr}`;
+			const annotation = output.split(/\r?\n/).find((line) => line.startsWith("::error "));
+			expect(result.status).not.toBe(0);
+			expect(annotation).toBeDefined();
+			expect(annotation).toContain("operation=copyFileSync");
+			expect(annotation).toContain("source mode=");
+			expect(annotation).toContain("destination mode=");
+			expect(annotation).not.toContain("token.example");
+			expect(annotation).not.toContain("Windows");
+			expect(annotation).not.toContain("synthetic");
+			expect(annotation).not.toContain("secret-value");
+			expect(annotation).not.toContain("secret-target");
+			expect(annotation).not.toContain("fixture secret content");
+		} finally {
+			rmSync(fixturePath, { force: true });
+		}
+	});
+
+	it("preserves identity and cause while sanitizing the display error", () => {
+		const cause = new Error("cause secret https://token.example/cause");
+		const original = Object.assign(new Error("external\n::error https://token.example C:\\Windows\\secret"), {
+			code: "EACCES",
+			errno: -13,
+			cause,
+			path: "external path",
+			dest: "external destination",
+		});
+		const enriched = enrichPermissionErrorForTest(
+			original,
+			"external\n::error source https://token.example C:\\Windows\\source",
+			"external\r\n::error destination https://token.example C:\\Windows\\destination",
+		);
+
+		const enrichedDetails = enriched as Error & {
+			code?: unknown;
+			path?: unknown;
+			dest?: unknown;
+		};
+		expect(enriched).toBe(original);
+		expect(enriched.cause).toBe(cause);
+		expect(enrichedDetails.code).toBe("EACCES");
+		expect(enriched.message).toContain("operation=copyFileSync");
+		expect(enriched.message).not.toContain("token.example");
+		expect(enriched.message).not.toContain("Windows");
+		expect(enriched.message).not.toContain("external");
+		expect(enriched.stack).not.toContain("token.example");
+		expect(enriched.stack).not.toContain("Windows");
+		expect(enrichedDetails.path).toBe("source");
+		expect(enrichedDetails.dest).toBe("destination");
+	});
+
+	it("preserves successful copies and non-EACCES failures", () => {
+		const sourcePath = join(tempDir, "success-source");
+		const targetPath = join(tempDir, "success-target");
+		writeFileSync(sourcePath, "success");
+		copyAssetWithDiagnostic(sourcePath, targetPath);
+		expect(readFileSync(targetPath, "utf8")).toBe("success");
+
+		let original: unknown;
+		try {
+			copyAssetWithDiagnostic(join(tempDir, "missing-source"), join(tempDir, "missing-target"));
+		} catch (error) {
+			original = error;
+		}
+		expect(original).toMatchObject({ code: "ENOENT" });
+		expect((original as Error).message).not.toContain("operation=copyFileSync");
+	});
+
+	it("falls back to fixed evidence when filesystem probes fail", () => {
+		const report = permissionEvidenceForTest(
+			"/tmp/source.txt",
+			"/tmp/target/template.html",
+			{ code: "not-safe", errno: -13 },
+			{
+				stat: () => {
+					throw Object.assign(new Error("stat secret"), { code: "not-safe" });
+				},
+				access: () => {
+					throw Object.assign(new Error("access secret"), { code: "not-safe" });
+				},
+			},
+		);
+
+		expect(report).toContain("source mode=0 uid=0 gid=0 access=denied errno=other");
+		expect(report).toContain("destination mode=0 uid=0 gid=0 access=denied errno=other");
+		expect(report).toContain("source_parent");
+		expect(report).toContain("destination_parent");
+		expect(report).not.toContain("stat secret");
+		expect(report).not.toContain("access secret");
 	});
 
 	it("builds template.ts in source without consulting a legacy template.js", async () => {

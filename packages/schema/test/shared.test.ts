@@ -4,7 +4,7 @@ import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import { compile } from "../src/index.ts";
-import { sharedRegexCount } from "../src/shared.ts";
+import { sharedRegexCount } from "../src/resolver.ts";
 
 setFlagsFromString("--expose-gc");
 const gc = runInNewContext("gc") as () => void;

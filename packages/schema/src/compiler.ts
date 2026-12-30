@@ -63,8 +63,7 @@ import {
 	typeMask,
 	uniqueCheck,
 } from "./checks.ts";
-import { documentOf, isSchemaObject, Resolver, resolveUri } from "./resolver.ts";
-import { sharedRegex } from "./shared.ts";
+import { documentOf, isSchemaObject, Resolver, resolveUri, sharedRegex } from "./resolver.ts";
 import type { Check, CompileOptions, FormatCheck, JsonSchema, SchemaObject } from "./types.ts";
 
 /** Thrown when a compile without dynamic scope tracking meets a bookended `$dynamicRef`: compile again with it. */

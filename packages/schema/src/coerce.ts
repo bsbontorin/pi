@@ -18,8 +18,7 @@
 // `prefixItems` (or a draft-7 `items` array), the rest by `items`. Draft 7's `additionalItems` is not coerced.
 
 import type { Compiler } from "./compiler.ts";
-import { isSchemaObject } from "./resolver.ts";
-import { sharedRegex } from "./shared.ts";
+import { isSchemaObject, sharedRegex } from "./resolver.ts";
 import type { SchemaObject } from "./types.ts";
 
 /** Coerces values for one compiled schema. */

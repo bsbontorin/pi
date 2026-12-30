@@ -15,8 +15,7 @@ import {
 	uniqueCheck,
 } from "./checks.ts";
 import type { Compiler } from "./compiler.ts";
-import { isSchemaObject } from "./resolver.ts";
-import { sharedRegex } from "./shared.ts";
+import { isSchemaObject, sharedRegex } from "./resolver.ts";
 import type { SchemaObject, ValidationError } from "./types.ts";
 
 /** Explains failures of one compiled schema. */

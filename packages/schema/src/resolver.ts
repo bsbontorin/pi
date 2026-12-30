@@ -207,3 +207,29 @@ export function documentOf(uri: string): string {
 	const hash = uri.indexOf("#");
 	return hash < 0 ? uri : uri.slice(0, hash);
 }
+
+// Regular expressions shared across compiled schemas while one still uses them.
+const regexes = new Map<string, WeakRef<RegExp>>();
+const regexCleanup = new FinalizationRegistry<string>((source) => {
+	if (regexes.get(source)?.deref() === undefined) regexes.delete(source);
+});
+
+/** The regular expression of a `pattern` source, shared by source. */
+export function sharedRegex(source: string): RegExp {
+	const hit = regexes.get(source)?.deref();
+	if (hit !== undefined) return hit;
+	let re: RegExp;
+	try {
+		re = new RegExp(source, "u");
+	} catch {
+		re = new RegExp(source);
+	}
+	regexes.set(source, new WeakRef(re));
+	regexCleanup.register(re, source);
+	return re;
+}
+
+/** The number of cached regular expressions (for tests). */
+export function sharedRegexCount(): number {
+	return regexes.size;
+}

@@ -1,5 +1,14 @@
 import { spawnSync } from "node:child_process";
-import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+	chmodSync,
+	copyFileSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -45,7 +54,7 @@ function createSession(directory: string): string {
 }
 
 function createPackage(directory: string, kind: "source" | "dist"): string {
-	const packageDir = join(directory, kind);
+	const packageDir = mkdtempSync(join(directory, `${kind}-package-`));
 	const templateDir = join(packageDir, kind === "source" ? "src" : "dist", "core", "export-html");
 	mkdirSync(templateDir, { recursive: true });
 	copyAssets(templateDir, sourceTemplateDir);
@@ -150,12 +159,25 @@ describe("HTML export runtime template selection", () => {
 			return;
 		}
 
-		const fixturePath = resolve("packages/coding-agent/test/.export-html-eacces.test.ts");
+		const fixtureRoot = mkdtempSync(join(tmpdir(), "pi-export-html-reporter-"));
+		const fixturePath = join(fixtureRoot, "export-html-eacces.test.ts");
+		const markerPath = join(fixtureRoot, "executed.marker");
 		const helperUrl = pathToFileURL(resolve("packages/coding-agent/test/fixtures/export-html-permission.ts")).href;
 		const sourceName =
 			"source\n::error file=synthetic:: https-token.example-secret C:\\Windows\\secret-control secret-value";
 		const targetName =
 			"destination\r\n::error title=synthetic:: https-token.example-other D:\\Windows\\other secret-target";
+		mkdirSync(join(fixtureRoot, "node_modules"));
+		symlinkSync(resolve("node_modules/vitest"), join(fixtureRoot, "node_modules", "vitest"), "dir");
+		const configPath = join(fixtureRoot, "vitest.config.ts");
+		const configUrl = pathToFileURL(resolve("packages/coding-agent/vitest.config.ts")).href;
+		writeFileSync(
+			configPath,
+			[
+				`import baseConfig from ${JSON.stringify(configUrl)};`,
+				`export default { ...baseConfig, root: ${JSON.stringify(fixtureRoot)}, test: { ...baseConfig.test, include: ["**/*.test.ts"] } };`,
+			].join("\n"),
+		);
 		writeFileSync(
 			fixturePath,
 			[
@@ -172,7 +194,7 @@ describe("HTML export runtime template selection", () => {
 				`  writeFileSync(source, "fixture secret content");`,
 				`  mkdirSync(denied);`,
 				`  chmodSync(denied, 0o555);`,
-				`  try { copyAssetWithDiagnostic(source, target); } finally { chmodSync(denied, 0o755); rmSync(root, { recursive: true, force: true }); }`,
+				`  try { copyAssetWithDiagnostic(source, target); } finally { writeFileSync(${JSON.stringify(markerPath)}, "fixture-executed"); chmodSync(denied, 0o755); rmSync(root, { recursive: true, force: true }); }`,
 				`  throw new Error("expected copyFileSync to fail with EACCES");`,
 				`});`,
 			].join("\n"),
@@ -181,13 +203,7 @@ describe("HTML export runtime template selection", () => {
 		try {
 			const result = spawnSync(
 				process.execPath,
-				[
-					resolve("node_modules/vitest/vitest.mjs"),
-					"run",
-					fixturePath,
-					"--config",
-					resolve("packages/coding-agent/vitest.config.ts"),
-				],
+				[resolve("node_modules/vitest/vitest.mjs"), "run", fixturePath, "--config", configPath],
 				{
 					env: { ...process.env, GITHUB_ACTIONS: "true" },
 					encoding: "utf8",
@@ -206,8 +222,10 @@ describe("HTML export runtime template selection", () => {
 			expect(annotation).not.toContain("secret-value");
 			expect(annotation).not.toContain("secret-target");
 			expect(annotation).not.toContain("fixture secret content");
+			expect(readFileSync(markerPath, "utf8")).toBe("fixture-executed");
+			expect(output).not.toContain("No test files found");
 		} finally {
-			rmSync(fixturePath, { force: true });
+			rmSync(fixtureRoot, { recursive: true, force: true });
 		}
 	});
 
@@ -284,6 +302,17 @@ describe("HTML export runtime template selection", () => {
 		expect(report).not.toContain("access secret");
 	});
 
+	it("creates independent package fixtures for repeated calls", () => {
+		const first = createPackage(tempDir, "dist");
+		const second = createPackage(tempDir, "dist");
+
+		expect(first).not.toBe(second);
+		expect(first.startsWith(`${tempDir}/`)).toBe(true);
+		expect(second.startsWith(`${tempDir}/`)).toBe(true);
+		expect(readFileSync(join(first, "dist/core/export-html/template.html"), "utf8")).toContain("<");
+		expect(readFileSync(join(second, "dist/core/export-html/template.html"), "utf8")).toContain("<");
+	});
+
 	it("builds template.ts in source without consulting a legacy template.js", async () => {
 		const packageDir = createPackage(tempDir, "source");
 		const sessionPath = createSession(tempDir);
@@ -301,7 +330,7 @@ describe("HTML export runtime template selection", () => {
 	});
 
 	it("reads only dist/template.js for a built package with src and dist present", () => {
-		const packageDir = join(tempDir, "workspace");
+		const packageDir = mkdtempSync(join(tempDir, "workspace-package-"));
 		const distDir = join(packageDir, "dist", "core", "export-html");
 		mkdirSync(distDir, { recursive: true });
 		copyAssets(distDir, sourceTemplateDir);

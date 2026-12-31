@@ -2,14 +2,14 @@
 // compiled without it treat `format` as an annotation and do not bundle these checks.
 
 import type { FormatCheck } from "../types.ts";
-import { IsHostname } from "./typebox/hostname.ts";
-import { IsIdnHostname } from "./typebox/idn_hostname.ts";
 import {
 	IsDate,
 	IsDateTime,
 	IsDuration,
 	IsEmail,
+	IsHostname,
 	IsIdnEmail,
+	IsIdnHostname,
 	IsIPv4,
 	IsIPv6,
 	IsIri,

@@ -9,5 +9,4 @@ export {
 	runToolCall,
 	setDefaultStreamFn,
 } from "./agent-loop.ts";
-export * from "./proxy.ts";
 export * from "./types.ts";

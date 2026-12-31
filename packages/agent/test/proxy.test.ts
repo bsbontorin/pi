@@ -1,7 +1,7 @@
 import type { AssistantMessage, AssistantMessageEvent, Model } from "@earendil-works/pi-ai";
 import { normalizeContext } from "@earendil-works/pi-ai";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { type ProxyAssistantMessageEvent, streamProxy } from "../src/proxy.ts";
+import { type ProxyAssistantMessageEvent, streamProxy } from "../src/agent.ts";
 
 const model: Model<"openai-responses"> = {
 	id: "gpt-5.4",

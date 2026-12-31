@@ -1,11 +1,11 @@
 import { configDefaults, defineConfig, mergeConfig } from "vitest/config";
 import { fileURLToPath } from "node:url";
-import baseConfig, { isolatedTestFiles, SHARED_WORKER_SETUP, workspaceSourcePaths } from "../../vitest.base.ts";
+import { baseConfig, isolatedTestFiles, SHARED_WORKER_SETUP, workspaceSourcePaths } from "../../vitest.config.ts";
 
 // The tests share workers (`isolate: false`): a module the files import is evaluated once per worker instead of once
 // per file (about two thirds of this suite's CPU). Mocks, stubbed globals and env are undone after each test, the
-// process's environment, directory and timers after each file (vitest.shared-setup.ts); the files that mock modules or
-// rely on fresh module state run isolated in vitest.isolated.config.ts.
+// process's environment, directory and timers after each file (the root vitest.config.ts setup); the files that mock
+// modules or rely on fresh module state run isolated in vitest.isolated.config.ts.
 const ROOT = fileURLToPath(new URL(".", import.meta.url));
 // Vitest's default include, as this project uses it.
 export const ISOLATED = isolatedTestFiles(ROOT, ["**/*.{test,spec}.?(c|m)[jt]s?(x)"]);

@@ -14,8 +14,7 @@
  */
 
 import type { OAuthAuth, OAuthCredential, ProviderAuthInteraction } from "../types.ts";
-import { pollOAuthDeviceCodeFlow } from "./device-code.ts";
-import { trustedHttpUrl } from "./trusted-url.ts";
+import { pollOAuthDeviceCodeFlow, trustedHttpUrl } from "./device-code.ts";
 
 // Muse Code CLI client id.
 const CLIENT_ID = "1031625952748946";

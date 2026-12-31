@@ -8,6 +8,17 @@ const DEFAULT_POLL_INTERVAL_SECONDS = 5;
 // RFC 8628 section 3.5: `slow_down` means the polling interval must increase by 5 seconds.
 const SLOW_DOWN_INTERVAL_INCREMENT_MS = 5000;
 
+/**
+ * The `http:` or `https:` URL `value` names, normalized, or null. Login flows open server-supplied URLs with the
+ * platform URL handler, which would also launch a `file:` URL or a custom protocol handler. Normalizing
+ * percent-encodes control characters, so the URL can also be embedded in terminal hyperlinks.
+ */
+export function trustedHttpUrl(value: unknown): string | null {
+	if (typeof value !== "string" || !URL.canParse(value)) return null;
+	const url = new URL(value);
+	return url.protocol === "https:" || url.protocol === "http:" ? url.href : null;
+}
+
 type OAuthDeviceCodeIncompletePollResult =
 	| { status: "pending" }
 	| { status: "slow_down"; intervalSeconds?: number }

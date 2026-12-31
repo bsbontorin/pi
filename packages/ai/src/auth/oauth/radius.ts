@@ -29,9 +29,8 @@ import {
 	startOAuthCallbackServer,
 	waitForCallbackOrManualInput,
 } from "./callback-server.ts";
-import { pollOAuthDeviceCodeFlow } from "./device-code.ts";
+import { pollOAuthDeviceCodeFlow, trustedHttpUrl } from "./device-code.ts";
 import { generatePKCE } from "./pkce.ts";
-import { trustedHttpUrl } from "./trusted-url.ts";
 
 const CALLBACK_HOST = "127.0.0.1";
 const CALLBACK_PORT = 1456;

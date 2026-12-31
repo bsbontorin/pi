@@ -1,6 +1,15 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import {
+	chmodSync,
+	copyFileSync,
+	mkdirSync,
+	mkdtempSync,
+	readdirSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { test } from "node:test";
@@ -22,13 +31,15 @@ type WorkflowDefinition = { name: string; on: Record<string, unknown>; jobs?: Re
 type Workflow = { file: string; definition: WorkflowDefinition };
 type VitestProject = { name: string; path: string };
 type ObjectConfig = Record<string, unknown>;
+type VitestAssertion = { fullName: string; status: string };
+type VitestFile = { name: string; assertionResults: VitestAssertion[] };
 type VitestJson = {
 	success: boolean;
 	numTotalTests: number;
-	testResults: Array<{
-		name: string;
-		assertionResults: Array<{ fullName: string; status: string }>;
-	}>;
+	numPassedTests: number;
+	numFailedTests: number;
+	numPendingTests: number;
+	testResults: VitestFile[];
 };
 
 const directory = new URL("../.github/workflows/", import.meta.url);
@@ -95,6 +106,91 @@ async function describeVitestProject(project: TestProjectConfiguration): Promise
 			"inline Vitest project",
 		),
 		path: relativeProjectPath(path),
+	};
+}
+
+const exportTestNames = [
+	"HTML export runtime template selection reports fixed permission evidence and preserves the original EACCES",
+	"HTML export runtime template selection emits fixed permission evidence in a GitHub annotation for a real failed test",
+	"HTML export runtime template selection preserves identity and cause while sanitizing the display error",
+	"HTML export runtime template selection preserves successful copies and non-EACCES failures",
+	"HTML export runtime template selection falls back to fixed evidence when filesystem probes fail",
+	"HTML export runtime template selection creates independent package fixtures for repeated calls",
+	"HTML export runtime template selection builds template.ts in source without consulting a legacy template.js",
+	"HTML export runtime template selection reads only dist/template.js for a built package with src and dist present",
+	"HTML export runtime template selection supports PI_PACKAGE_DIR pointing to a package containing only dist",
+	"HTML export runtime template selection rejects a missing or unsafe built viewer instead of falling back",
+] as const;
+const permissionTestNames = new Set<string>([exportTestNames[0], exportTestNames[1]]);
+type PermissionStatus = "passed" | "skipped";
+
+function canReproduceEacces(): boolean {
+	const sandbox = mkdtempSync(join(tmpdir(), "pi-export-eacces-probe-"));
+	const source = join(sandbox, "source");
+	const denied = join(sandbox, "denied");
+	const target = join(denied, "target");
+	let deniedCreated = false;
+	try {
+		writeFileSync(source, "probe");
+		mkdirSync(denied);
+		deniedCreated = true;
+		chmodSync(denied, 0o555);
+		try {
+			copyFileSync(source, target);
+			return false;
+		} catch (error) {
+			if (error && typeof error === "object" && "code" in error && error.code === "EACCES") return true;
+			throw error;
+		}
+	} finally {
+		if (deniedCreated) {
+			try {
+				chmodSync(denied, 0o755);
+			} finally {
+				rmSync(sandbox, { recursive: true, force: true });
+			}
+		} else {
+			rmSync(sandbox, { recursive: true, force: true });
+		}
+	}
+}
+
+function assertExportReport(output: VitestJson, permissionStatus: PermissionStatus): VitestAssertion[] {
+	assert.equal(output.success, true);
+	assert.equal(output.numTotalTests, exportTestNames.length);
+	assert.equal(output.numFailedTests, 0);
+	assert.equal(
+		output.numPassedTests,
+		permissionStatus === "passed" ? exportTestNames.length : exportTestNames.length - 2,
+	);
+	assert.equal(output.numPendingTests, permissionStatus === "passed" ? 0 : 2);
+	assert.equal(output.testResults.length, 1);
+	const file = output.testResults[0];
+	assert.ok(file);
+	assert.equal(file.assertionResults.length, exportTestNames.length);
+	const expected = exportTestNames.map((fullName) => ({
+		fullName,
+		status: permissionTestNames.has(fullName) ? permissionStatus : "passed",
+	}));
+	const actual = file.assertionResults.map(({ fullName, status }) => ({ fullName, status }));
+	assert.deepEqual(actual, expected);
+	return actual;
+}
+
+function syntheticExportReport(statuses: readonly string[]): VitestJson {
+	const assertionResults = exportTestNames.map((fullName, index) => ({
+		fullName,
+		status: statuses[index] ?? "missing",
+	}));
+	const numPassedTests = assertionResults.filter(({ status }) => status === "passed").length;
+	const numPendingTests = assertionResults.filter(({ status }) => status === "skipped").length;
+	return {
+		success: assertionResults.every(({ status }) => status === "passed" || status === "skipped"),
+		numTotalTests: assertionResults.length,
+		numPassedTests,
+		numFailedTests: assertionResults.length - numPassedTests - numPendingTests,
+		numPendingTests,
+		testResults: [{ name: "synthetic-export-html-runtime.test.ts", assertionResults }],
 	};
 }
 
@@ -226,6 +322,28 @@ test("every root Vitest project is selected exactly once by the Alpine project g
 	reject(() => coverage(projects, [...selectors, first.name]), /duplicate Vitest project selector/);
 });
 
+test("export HTML report permits only the two DAC-dependent skips", () => {
+	const allPassed = Array.from({ length: exportTestNames.length }, () => "passed");
+	const dacBypass = ["skipped", "skipped", ...Array.from({ length: exportTestNames.length - 2 }, () => "passed")];
+	assert.doesNotThrow(() => assertExportReport(syntheticExportReport(allPassed), "passed"));
+	assert.doesNotThrow(() => assertExportReport(syntheticExportReport(dacBypass), "skipped"));
+
+	const unrelatedSkip = [...allPassed];
+	unrelatedSkip[2] = "skipped";
+	assert.throws(() => assertExportReport(syntheticExportReport(unrelatedSkip), "skipped"));
+
+	const failedTest = [...allPassed];
+	failedTest[0] = "failed";
+	assert.throws(() => assertExportReport(syntheticExportReport(failedTest), "passed"));
+
+	const unknownStatus = [...allPassed];
+	unknownStatus[0] = "unknown";
+	assert.throws(() => assertExportReport(syntheticExportReport(unknownStatus), "passed"));
+
+	const incomplete = allPassed.slice(0, -1);
+	assert.throws(() => assertExportReport(syntheticExportReport(incomplete), "passed"));
+});
+
 test("coding-agent export HTML works from both cwd", () => {
 	const sandbox = mkdtempSync(join(tmpdir(), "pi-export-html-cwd-"));
 	try {
@@ -283,16 +401,12 @@ test("coding-agent export HTML works from both cwd", () => {
 			run(root, join(temporary, "root.json")),
 			run(join(root, "packages/coding-agent"), join(temporary, "package.json")),
 		];
+		const permissionStatus: PermissionStatus = canReproduceEacces() ? "passed" : "skipped";
 		const assertions = outputs.map((output) => {
-			assert.equal(output.success, true);
-			assert.equal(output.numTotalTests, 10);
-			assert.equal(output.testResults.length, 1);
 			const file = output.testResults[0];
 			assert.ok(file);
 			assert.equal(file.name.replaceAll("\\", "/"), expectedFile);
-			assert.equal(file.assertionResults.length, 10);
-			assert.ok(file.assertionResults.every((assertion) => assertion.status === "passed"));
-			return file.assertionResults.map(({ fullName, status }) => ({ fullName, status }));
+			return assertExportReport(output, permissionStatus);
 		});
 		assert.deepEqual(assertions[0], assertions[1]);
 	} finally {

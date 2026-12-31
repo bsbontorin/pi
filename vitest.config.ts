@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { BaseSequencer, type TestSpecification } from "vitest/node";
 import type { afterAll as AfterAll, afterEach as AfterEach, beforeAll as BeforeAll } from "vitest";
 import type { AliasOptions } from "vite";
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig, mergeConfig } from "vitest/config";
 
 export const workspaceSourcePaths = {
 	telemetryIndex: fileURLToPath(new URL("./packages/telemetry/src/index.ts", import.meta.url)),
@@ -162,6 +162,8 @@ const packageTest = (root: string, name: string, aliases: AliasOptions = [], tes
 	});
 
 const packageRoot = (name: string) => fileURLToPath(new URL(`./packages/${name}/`, import.meta.url));
+const codingAgentRoot = packageRoot("coding-agent");
+const codingAgentIsolatedFiles = isolatedTestFiles(codingAgentRoot, ["**/*.{test,spec}.?(c|m)[jt]s?(x)"]);
 
 export const baseConfig = defineConfig({
 	resolve: {
@@ -198,6 +200,56 @@ export const baseConfig = defineConfig({
 	},
 });
 
+export const codingAgentSharedConfig = mergeConfig(
+	baseConfig,
+	defineConfig({
+		root: codingAgentRoot,
+		test: {
+			name: "@earendil-works/pi-coding-agent",
+			sequence: { sequencer: BaseSequencer },
+			globals: true,
+			environment: "node",
+			testTimeout: 30000,
+			// Tests run offline by default; opt in with allowNetwork() from test/test-network-env.ts.
+			env: { PI_OFFLINE: "1" },
+			unstubEnvs: true,
+			unstubGlobals: true,
+			restoreMocks: true,
+			reporters: process.env.GITHUB_ACTIONS ? ["dot", "github-actions"] : ["dot"],
+			silent: "passed-only",
+			server: {
+				deps: {
+					external: [/@silvia-odwyer\/photon-node/],
+				},
+			},
+		},
+		resolve: {
+			alias: [
+				{ find: /^@mariozechner\/pi-ai$/, replacement: workspaceSourcePaths.aiIndex },
+				{ find: /^@mariozechner\/pi-ai\/oauth$/, replacement: workspaceSourcePaths.aiOAuth },
+				{ find: /^@mariozechner\/pi-agent-core$/, replacement: workspaceSourcePaths.agentIndex },
+				{ find: /^@mariozechner\/pi-tui$/, replacement: workspaceSourcePaths.tuiIndex },
+			],
+		},
+	}),
+);
+
+export const codingAgentConfig = mergeConfig(
+	codingAgentSharedConfig,
+	defineConfig({
+		test: {
+			isolate: false,
+			exclude: [...configDefaults.exclude, ...codingAgentIsolatedFiles],
+			setupFiles: [SHARED_WORKER_SETUP],
+		},
+	}),
+);
+
+export const codingAgentIsolatedConfig = mergeConfig(
+	codingAgentSharedConfig,
+	defineConfig({ test: { name: "pi-coding-agent-isolated", include: codingAgentIsolatedFiles, isolate: true } }),
+);
+
 export default defineConfig({
 	test: {
 		sequence: { sequencer: LongestFirst },
@@ -217,8 +269,8 @@ export default defineConfig({
 				{ find: /^@earendil-works\/pi-telemetry$/, replacement: workspaceSourcePaths.telemetryIndex },
 			], 30000),
 			packageTest(packageRoot("codemode"), "@earendil-works/pi-codemode"),
-			packageRoot("coding-agent"),
-			fileURLToPath(new URL("./packages/coding-agent/vitest.isolated.config.ts", import.meta.url)),
+			codingAgentConfig,
+			codingAgentIsolatedConfig,
 			packageTest(packageRoot("mcp"), "@earendil-works/pi-mcp"),
 			packageTest(packageRoot("schema"), "@earendil-works/pi-schema"),
 			packageTest(packageRoot("telemetry"), "@earendil-works/pi-telemetry"),

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { readdirSync, readFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -21,6 +22,14 @@ type WorkflowDefinition = { name: string; on: Record<string, unknown>; jobs?: Re
 type Workflow = { file: string; definition: WorkflowDefinition };
 type VitestProject = { name: string; path: string };
 type ObjectConfig = Record<string, unknown>;
+type VitestJson = {
+	success: boolean;
+	numTotalTests: number;
+	testResults: Array<{
+		name: string;
+		assertionResults: Array<{ fullName: string; status: string }>;
+	}>;
+};
 
 const directory = new URL("../.github/workflows/", import.meta.url);
 const root = fileURLToPath(new URL("../", import.meta.url));
@@ -47,7 +56,7 @@ const expectedProjects: Readonly<Record<string, string>> = {
 	"@earendil-works/pi-ai": "packages/ai",
 	"@earendil-works/pi-codemode": "packages/codemode",
 	"@earendil-works/pi-coding-agent": "packages/coding-agent",
-	"pi-coding-agent-isolated": "packages/coding-agent/vitest.isolated.config.ts",
+	"pi-coding-agent-isolated": "packages/coding-agent",
 	"@earendil-works/pi-mcp": "packages/mcp",
 	"@earendil-works/pi-schema": "packages/schema",
 	"@earendil-works/pi-telemetry": "packages/telemetry",
@@ -215,6 +224,80 @@ test("every root Vitest project is selected exactly once by the Alpine project g
 		/selector does not name a configured Vitest project/,
 	);
 	reject(() => coverage(projects, [...selectors, first.name]), /duplicate Vitest project selector/);
+});
+
+test("coding-agent export HTML works from both cwd", () => {
+	const sandbox = mkdtempSync(join(tmpdir(), "pi-export-html-cwd-"));
+	try {
+		const home = mkdtempSync(join(sandbox, "home-"));
+		const temporary = mkdtempSync(join(sandbox, "tmp-"));
+		const expectedFile = join(root, "packages/coding-agent/test/export-html-runtime.test.ts").replaceAll("\\", "/");
+		const safeEnvironment = (source: NodeJS.ProcessEnv): NodeJS.ProcessEnv => {
+			const env: NodeJS.ProcessEnv = {
+				HOME: home,
+				USERPROFILE: home,
+				TMPDIR: temporary,
+				TMP: temporary,
+				TEMP: temporary,
+				PI_OFFLINE: "1",
+				PI_NO_LOCAL_LLM: "1",
+			};
+			for (const key of ["PATH", "SystemRoot", "WINDIR", "COMSPEC", "PATHEXT", "ICU_DATA", "LD_LIBRARY_PATH"])
+				if (source[key] !== undefined) env[key] = source[key];
+			assert.equal(env.PI_SYNTHETIC_TOKEN, undefined);
+			assert.equal(env.NODE_OPTIONS, undefined);
+			return env;
+		};
+		const run = (cwd: string, outputFile: string): VitestJson => {
+			const result = spawnSync(
+				process.execPath,
+				[
+					join(root, "node_modules/vitest/dist/cli.js"),
+					"run",
+					"--config",
+					join(root, "vitest.config.ts"),
+					"--project",
+					"@earendil-works/pi-coding-agent",
+					"test/export-html-runtime.test.ts",
+					"--reporter=json",
+					"--outputFile",
+					outputFile,
+				],
+				{
+					cwd,
+					env: safeEnvironment({
+						...process.env,
+						PI_SYNTHETIC_TOKEN: "not-forwarded",
+						NODE_OPTIONS: `--require=${join(sandbox, "not-forwarded.cjs")}`,
+					}),
+					encoding: "utf8",
+					timeout: 120_000,
+					maxBuffer: 64 * 1024,
+				},
+			);
+			assert.equal(result.error, undefined, result.error?.message);
+			assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
+			return JSON.parse(readFileSync(outputFile, "utf8")) as VitestJson;
+		};
+		const outputs = [
+			run(root, join(temporary, "root.json")),
+			run(join(root, "packages/coding-agent"), join(temporary, "package.json")),
+		];
+		const assertions = outputs.map((output) => {
+			assert.equal(output.success, true);
+			assert.equal(output.numTotalTests, 10);
+			assert.equal(output.testResults.length, 1);
+			const file = output.testResults[0];
+			assert.ok(file);
+			assert.equal(file.name.replaceAll("\\", "/"), expectedFile);
+			assert.equal(file.assertionResults.length, 10);
+			assert.ok(file.assertionResults.every((assertion) => assertion.status === "passed"));
+			return file.assertionResults.map(({ fullName, status }) => ({ fullName, status }));
+		});
+		assert.deepEqual(assertions[0], assertions[1]);
+	} finally {
+		rmSync(sandbox, { recursive: true, force: true });
+	}
 });
 
 test("Vitest GitHub annotations use paths relative to the checkout", () => {

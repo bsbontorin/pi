@@ -10,8 +10,8 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
+import { join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { exportFromFile } from "../src/core/export-html/index.ts";
 import { CURRENT_SESSION_VERSION, type SessionHeader } from "../src/core/session-manager.ts";
@@ -21,8 +21,11 @@ import {
 	permissionEvidenceForTest,
 } from "./fixtures/export-html-permission.ts";
 
-const sourceTemplateDir = resolve("packages/coding-agent/src/core/export-html");
-const distIndexPath = resolve("packages/coding-agent/dist/core/export-html/index.js");
+const packageRoot = fileURLToPath(new URL("..", import.meta.url));
+const repositoryRoot = fileURLToPath(new URL("../../..", import.meta.url));
+const sourceTemplateDir = join(packageRoot, "src/core/export-html");
+const distTemplateDir = join(packageRoot, "dist/core/export-html");
+const distIndexPath = join(distTemplateDir, "index.js");
 const assetPaths = [
 	"template.html",
 	"template.css",
@@ -162,19 +165,19 @@ describe("HTML export runtime template selection", () => {
 		const fixtureRoot = mkdtempSync(join(tmpdir(), "pi-export-html-reporter-"));
 		const fixturePath = join(fixtureRoot, "export-html-eacces.test.ts");
 		const markerPath = join(fixtureRoot, "executed.marker");
-		const helperUrl = pathToFileURL(resolve("packages/coding-agent/test/fixtures/export-html-permission.ts")).href;
+		const helperUrl = pathToFileURL(join(packageRoot, "test/fixtures/export-html-permission.ts")).href;
 		const sourceName =
 			"source\n::error file=synthetic:: https-token.example-secret C:\\Windows\\secret-control secret-value";
 		const targetName =
 			"destination\r\n::error title=synthetic:: https-token.example-other D:\\Windows\\other secret-target";
 		mkdirSync(join(fixtureRoot, "node_modules"));
-		symlinkSync(resolve("node_modules/vitest"), join(fixtureRoot, "node_modules", "vitest"), "dir");
+		symlinkSync(join(repositoryRoot, "node_modules/vitest"), join(fixtureRoot, "node_modules", "vitest"), "dir");
 		const configPath = join(fixtureRoot, "vitest.config.ts");
-		const configUrl = pathToFileURL(resolve("packages/coding-agent/vitest.config.ts")).href;
+		const configUrl = pathToFileURL(join(repositoryRoot, "vitest.config.ts")).href;
 		writeFileSync(
 			configPath,
 			[
-				`import baseConfig from ${JSON.stringify(configUrl)};`,
+				`import { codingAgentSharedConfig as baseConfig } from ${JSON.stringify(configUrl)};`,
 				`export default { ...baseConfig, root: ${JSON.stringify(fixtureRoot)}, test: { ...baseConfig.test, include: ["**/*.test.ts"] } };`,
 			].join("\n"),
 		);
@@ -203,7 +206,7 @@ describe("HTML export runtime template selection", () => {
 		try {
 			const result = spawnSync(
 				process.execPath,
-				[resolve("node_modules/vitest/vitest.mjs"), "run", fixturePath, "--config", configPath],
+				[join(repositoryRoot, "node_modules/vitest/vitest.mjs"), "run", fixturePath, "--config", configPath],
 				{
 					env: { ...process.env, GITHUB_ACTIONS: "true" },
 					encoding: "utf8",
@@ -307,8 +310,9 @@ describe("HTML export runtime template selection", () => {
 		const second = createPackage(tempDir, "dist");
 
 		expect(first).not.toBe(second);
-		expect(first.startsWith(`${tempDir}/`)).toBe(true);
-		expect(second.startsWith(`${tempDir}/`)).toBe(true);
+		const tempPrefix = join(tempDir, "");
+		expect(first.startsWith(tempPrefix)).toBe(true);
+		expect(second.startsWith(tempPrefix)).toBe(true);
 		expect(readFileSync(join(first, "dist/core/export-html/template.html"), "utf8")).toContain("<");
 		expect(readFileSync(join(second, "dist/core/export-html/template.html"), "utf8")).toContain("<");
 	});
@@ -334,10 +338,7 @@ describe("HTML export runtime template selection", () => {
 		const distDir = join(packageDir, "dist", "core", "export-html");
 		mkdirSync(distDir, { recursive: true });
 		copyAssets(distDir, sourceTemplateDir);
-		copyFileSync(
-			join(resolve("packages/coding-agent/dist/core/export-html"), "template.js"),
-			join(distDir, "template.js"),
-		);
+		copyFileSync(join(distTemplateDir, "template.js"), join(distDir, "template.js"));
 		mkdirSync(join(packageDir, "src", "core", "export-html"), { recursive: true });
 		writeFileSync(
 			join(packageDir, "src", "core", "export-html", "template.ts"),
@@ -353,10 +354,7 @@ describe("HTML export runtime template selection", () => {
 
 	it("supports PI_PACKAGE_DIR pointing to a package containing only dist", () => {
 		const packageDir = createPackage(tempDir, "dist");
-		copyFileSync(
-			join(resolve("packages/coding-agent/dist/core/export-html"), "template.js"),
-			join(packageDir, "dist/core/export-html/template.js"),
-		);
+		copyFileSync(join(distTemplateDir, "template.js"), join(packageDir, "dist/core/export-html/template.js"));
 		const sessionPath = createSession(tempDir);
 		const result = runDistExport(packageDir, sessionPath, join(tempDir, "explicit-dist.html"));
 		expect(result.status, result.stderr).toBe(0);

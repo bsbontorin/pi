@@ -32,7 +32,7 @@
 		"build": "npm run build:unbundled && node ../../scripts/build-coding-agent-bundle.ts",
 		"build:unbundled": "tsc -p tsconfig.build.json && node ../../scripts/package-files.ts executable dist/cli.js dist/rpc-entry.js && npm run copy-assets && node ../../scripts/build-export-html-viewer.ts",
 		"copy-assets": "node ../../scripts/package-files.ts copy \"src/modes/interactive/theme/*.json\" dist/modes/interactive/theme && node ../../scripts/package-files.ts copy src/core/export-html/template.html src/core/export-html/template.css dist/core/export-html && node ../../scripts/package-files.ts copy \"src/core/export-html/vendor/*.js\" dist/core/export-html/vendor",
-		"test": "vitest --run && vitest --run --config vitest.isolated.config.ts",
+		"test": "vitest --run --config ../../vitest.config.ts --project @earendil-works/pi-coding-agent && vitest --run --config ../../vitest.config.ts --project pi-coding-agent-isolated",
 		"generate:schemas": "node --import ./src/experimental/source-resolver.ts scripts/generate-schemas.ts",
 		"generate:references": "node --import ./src/experimental/source-resolver.ts scripts/generate-references.ts"
 	},

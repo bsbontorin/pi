@@ -4,10 +4,7 @@ import { join } from "node:path";
 import { getModel } from "@earendil-works/pi-ai/compat";
 import { Type } from "typebox";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import {
-	createAgentSessionFromServices,
-	createAgentSessionServices,
-} from "../../../src/core/agent-session-services.ts";
+import { createAgentSessionFromServices, createAgentSessionServices } from "../../../src/core/agent-session-runtime.ts";
 import { DefaultResourceLoader } from "../../../src/core/resource-loader.ts";
 import { createAgentSession } from "../../../src/core/sdk.ts";
 import { SessionManager } from "../../../src/core/session-manager.ts";

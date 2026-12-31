@@ -72,8 +72,8 @@ import {
 	parseSkillBlock,
 	resolveTreeNavigationTarget,
 } from "../../core/agent-session.ts";
+import type { AgentSessionRuntimeDiagnostic } from "../../core/agent-session-runtime.ts";
 import { type AgentSessionRuntime, SessionImportFileNotFoundError } from "../../core/agent-session-runtime.ts";
-import type { AgentSessionRuntimeDiagnostic } from "../../core/agent-session-services.ts";
 import {
 	CACHE_TTL_MS,
 	type CacheMiss,

@@ -49,7 +49,6 @@
 			"scripts/generate-coding-agent-install-lock.test.ts",
 			"scripts/smoke-test-codemode-binary.ts",
 			"scripts/workspace-build.test.ts",
-			"scripts/container-doc.test.ts",
 			"scripts/build-export-html-viewer.ts",
 			"scripts/build-export-html-viewer.test.ts",
 			"scripts/no-publish-hooks.test.ts",

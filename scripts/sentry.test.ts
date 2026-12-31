@@ -136,6 +136,18 @@ test("inside gates run their corresponding commands after setup", () => {
 	}
 });
 
+test("container instructions use the same Alpine CI image and checkout build", () => {
+	const source = readFileSync(sentry, "utf8");
+	const docs = readFileSync(join(root, "packages/coding-agent/docs/containerization.md"), "utf8");
+	const image = source.match(/node:[\w.-]+-alpine[\w.-]+@sha256:[0-9a-f]{64}/)?.[0];
+	assert.ok(image, "sentry must pin its Alpine image");
+	assert.ok(docs.includes(image), "container instructions must use the same image");
+	for (const command of ["--platform linux/amd64", "npm ci --ignore-scripts", "npm run build", "dist/bundle/cli.js"]) {
+		assert.ok(docs.includes(command), `missing ${command}`);
+	}
+	assert.doesNotMatch(docs, /bookworm|apt-get|npm install -g/);
+});
+
 test("unknown flags fail", () => {
 	const result = spawnSync(sentry, ["--unknown"], { encoding: "utf8" });
 	assert.equal(result.status, 2);

@@ -2,8 +2,12 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { collectSettingsDiagnostics, deduplicateDiagnostics } from "../src/core/settings-diagnostics.ts";
-import { SettingsManager, type SettingsStorage } from "../src/core/settings-manager.ts";
+import {
+	collectSettingsDiagnostics,
+	deduplicateDiagnostics,
+	SettingsManager,
+	type SettingsStorage,
+} from "../src/core/settings-manager.ts";
 
 describe("settings diagnostics", () => {
 	it("includes the settings file path for file-backed storage", () => {
